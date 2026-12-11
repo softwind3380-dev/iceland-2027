@@ -1,0 +1,653 @@
+<!DOCTYPE html>
+<html lang="zh-Hant" class="light-theme">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ÍSLAND 2027｜冰島 13 天順時針環島自駕企劃與旅伴決策誌</title>
+  <meta name="description" content="2027/09/15–09/27 冰島 13 天 12 晚順時針環島自駕企劃網站：含互動式環島路線地圖、每日詳細時間軸、12 晚住宿即時表決板、美食與超市篩選指南、冰川與高地體驗設定及即時連動旅費試算器。" />
+  <meta name="robots" content="noindex, nofollow" />
+  <meta property="og:type" content="website" />
+  <meta property="og:title" content="ÍSLAND 2027｜冰島 13 天順時針環島自駕企劃與旅伴決策誌" />
+  <meta property="og:description" content="2027/09/15–09/27 冰島 13 天 12 晚環島互動網站：含環島地圖、每日時間軸、12 晚住宿表決、美食搜尋與即時預算試算。" />
+  <meta property="og:image" content="https://softwind3380-dev.github.io/iceland-2027/assets/hero-ringroad.jpg" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@600;700&family=JetBrains+Mono:wght@500;600;700&family=Noto+Sans+TC:wght@400;500;600;700&family=Noto+Serif+TC:wght@600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%2311161C'/%3E%3Ctext x='16' y='22' text-anchor='middle' font-family='Georgia,serif' font-size='16' font-weight='700' fill='%23F5F3EE'%3EIS%3C/text%3E%3C/svg%3E" />
+  <link rel="stylesheet" href="styles/main.css" />
+</head>
+<body>
+  <!-- Sticky Editorial Header -->
+  <header class="site-header no-print">
+    <div class="progress-track" aria-hidden="true">
+      <div id="top-progress-bar" class="progress-fill" style="width: 14.28%;"></div>
+    </div>
+
+    <div class="container">
+      <div class="header-inner">
+        <a class="brand" href="#overview" onclick="event.preventDefault(); goToSlide(1);" aria-label="返回總覽首頁">
+          <span class="brand-mark" aria-hidden="true">IS</span>
+          <div class="brand-text">
+            <span class="brand-title">ÍSLAND · 2027</span>
+            <span class="brand-sub">13 Days Clockwise Ring Road · 4 Travelers</span>
+          </div>
+        </a>
+
+        <div class="header-actions">
+          <button type="button" class="header-budget-btn" onclick="goToSlide(7)" title="前往預算試算器與 LINE 摘要">
+            <span class="hb-label">每人預估</span>
+            <strong id="header-per-person-twd">NT$0</strong>
+          </button>
+
+          <button id="btn-theme" type="button" class="btn btn-ghost btn-sm" onclick="toggleLightTheme()" aria-pressed="false" title="切換冰川淺色／玄武岩深色主題（快捷鍵 L）">
+            <span aria-hidden="true">☾</span><span class="btn-text-hide-xs"> 極夜深色</span>
+          </button>
+
+          <button id="btn-share" type="button" class="btn btn-ghost btn-sm header-hide-mobile" onclick="copyShareUrl()" title="複製目前表決狀態連結分享給旅伴">
+            <span aria-hidden="true">↗</span><span class="btn-text-hide-xs"> 分享</span>
+          </button>
+
+          <button id="btn-print" type="button" class="btn btn-ghost btn-sm header-hide-mobile" onclick="printFullPlan()" title="列印或匯出完整 13 天企劃 PDF">
+            <span class="btn-text-hide-xs">列印</span><span aria-hidden="true"> PDF</span>
+          </button>
+
+          <div class="tools-menu-wrap">
+            <button id="btn-tools-menu" type="button" class="btn btn-ghost btn-icon" onclick="toggleToolsMenu()" aria-expanded="false" aria-controls="tools-popover" aria-label="更多檢視工具" title="簡報模式、主揪備忘與重設">
+              ⋯
+            </button>
+            <div id="tools-popover" class="tools-popover" role="menu">
+              <button type="button" class="tools-popover-item mobile-only-item" onclick="copyShareUrl(); toggleToolsMenu(false);" role="menuitem">
+                <span>複製分享連結</span>
+                <kbd>↗</kbd>
+              </button>
+              <button type="button" class="tools-popover-item mobile-only-item" onclick="printFullPlan(); toggleToolsMenu(false);" role="menuitem">
+                <span>列印／匯出 PDF</span>
+                <kbd>PDF</kbd>
+              </button>
+              <div class="tools-popover-divider mobile-only-item"></div>
+              <button id="btn-projection" type="button" class="tools-popover-item" onclick="toggleProjectionMode(); toggleToolsMenu(false);" aria-pressed="false" role="menuitem">
+                <span>投影放大模式</span>
+                <kbd>P</kbd>
+              </button>
+              <button id="btn-notes" type="button" class="tools-popover-item" onclick="togglePresenterNotes(); toggleToolsMenu(false);" aria-pressed="false" role="menuitem">
+                <span>主揪講解備忘</span>
+                <kbd>N</kbd>
+              </button>
+              <div class="tools-popover-divider"></div>
+              <button id="btn-reset" type="button" class="tools-popover-item" onclick="resetAllState(); toggleToolsMenu(false);" role="menuitem">
+                <span>重設所有表決選項</span>
+              </button>
+            </div>
+          </div>
+          <span id="page-indicator" class="pill pill-slate" style="display:none;">1 / 7</span>
+        </div>
+      </div>
+
+      <div class="nav-bar-wrap">
+        <nav id="slide-tabs" class="tab-bar" aria-label="網站章節導覽"></nav>
+      </div>
+    </div>
+  </header>
+
+  <!-- Main Content -->
+  <main id="main-content" class="container stack-lg">
+
+    <!-- Print-only Header -->
+    <div class="print-only card stack-sm">
+      <h2>2027 冰島 13 天順時針環島自駕企劃書（旅伴留存完整版）</h2>
+      <p id="print-meta-line">2027/09/15 (三) – 09/27 (一)｜4 人自駕 Kia Sorento 4x4｜匯率基準 1 ISK = 0.261 NT$</p>
+    </div>
+
+    <!-- Compact Currency & Notice Strip -->
+    <div class="notice-bar no-print">
+      <span><strong>計價基準：</strong>全站費用一律採「單人平均」呈現（ISK 與 NT$ 並列，目前匯率 <strong id="global-rate-badge">1 ISK = 0.261 NT$</strong>）</span>
+      <span>實際房價、活動場次、供餐與營業時間以各官網最新公告為準</span>
+    </div>
+
+    <!-- ==================== 01. 總覽與決策 ==================== -->
+    <section id="slide-1" class="slide-section active stack-lg" aria-label="第 1 頁：提案總覽與決策">
+      <!-- Cinematic Photographic Hero -->
+      <article class="editorial-hero">
+        <img class="editorial-hero-img" src="assets/hero-ringroad.jpg" alt="冰島一號環島公路穿越翠綠火山苔原與迷霧峽灣" />
+        <div class="editorial-hero-scrim" aria-hidden="true"></div>
+        <div class="editorial-hero-content">
+          <div class="hero-eyebrow">2027.09.15 — 09.27 · 13 DAYS · 4 TRAVELERS · KIA SORENTO 4x4</div>
+          <h1>冰島十三日｜順時針環島自駕誌</h1>
+          <p class="hero-lead">
+            從雷克雅維克出發，逆人潮順時針展開 <span class="total-km-text">2,233</span> 公里環島遠征。
+            串聯火山苔原、北部賞鯨峽灣、瓦特納冰原深潛與彩色高地 Super Jeep，為四位旅伴打造即時連動的行程與表決指南。
+          </p>
+          <div class="hero-cta-row no-print">
+            <button type="button" class="hero-btn-primary" onclick="goToSlide(3)">探索 13 日行程 →</button>
+            <button type="button" class="hero-btn-ghost" onclick="goToSlide(4)">前往 12 晚住宿表決</button>
+            <button type="button" class="hero-btn-ghost" onclick="goToSlide(2)">檢視環島路線地圖</button>
+          </div>
+        </div>
+      </article>
+
+      <!-- Clean 4-Column Architectural Metrics Strip -->
+      <div class="metrics-strip">
+        <div class="metric-card">
+          <div class="metric-label">行程節奏與總里程</div>
+          <div class="metric-val"><span class="total-km-text">2,233</span> km</div>
+          <div class="metric-label">13 天 12 晚・11 天順時針自駕</div>
+        </div>
+        <div class="metric-card" role="button" tabindex="0" onclick="goToSlide(7)" onkeydown="handleCardKeydown(event, () => goToSlide(7))" title="點擊前往預算試算明細">
+          <div class="metric-label">即時每人預估總旅費（含機票）</div>
+          <div id="s1-per-person-twd" class="metric-val">NT$0</div>
+          <div id="s1-four-twd" class="metric-label">四人合計約 NT$0 → 點看明細</div>
+        </div>
+        <div class="metric-card" role="button" tabindex="0" onclick="goToSlide(4)" onkeydown="handleCardKeydown(event, () => goToSlide(4))" title="點擊前往住宿表決板">
+          <div class="metric-label">住宿表決進度</div>
+          <div id="s1-pending-count" class="metric-val">待討論 9 晚</div>
+          <div id="s1-locked-note" class="metric-label">D5 / D12 已鎖定 → 點去表決</div>
+        </div>
+        <div class="metric-card">
+          <div class="metric-label">餐飲與自煮配比</div>
+          <div id="s1-cook-ratio" class="metric-val">6 自煮 / 6 外食</div>
+          <div class="metric-label">≤18:00 自煮獨棟・&gt;18:00 含早飯店</div>
+        </div>
+      </div>
+
+      <!-- Live Synced Key Decisions Bar -->
+      <div class="card stack-sm">
+        <div class="flex-between flex-wrap gap-2">
+          <span class="text-xs muted" style="font-weight:700;letter-spacing:0.06em;text-transform:uppercase;">目前即時同步定案</span>
+          <span class="text-xs muted">切換住宿與活動後自動更新</span>
+        </div>
+        <div id="hero-dynamic-pills" class="flex-wrap gap-2"></div>
+      </div>
+
+      <!-- 5 Signature Highlights -->
+      <div class="card stack-md">
+        <div class="flex-between flex-wrap gap-2">
+          <h3>這趟冰島的五大高光亮點</h3>
+          <span class="pill pill-cyan">瀑布・火山・冰川・彩色高地・板塊裂谷</span>
+        </div>
+        <div id="highlights-strip" class="grid-5"></div>
+      </div>
+
+      <!-- 5 Decisions to Finalize Today -->
+      <div class="card card-highlight stack-md">
+        <div class="flex-between flex-wrap gap-2">
+          <h3>行前討論要拍板的五件事</h3>
+          <span class="pill pill-emerald">點擊卡片直達對應章節</span>
+        </div>
+        <div id="decision-checklist" class="grid-5"></div>
+      </div>
+
+      <!-- Confirmed Flights & Car Rental -->
+      <div class="grid-2">
+        <div class="card stack-sm">
+          <div class="flex-between flex-wrap gap-2">
+            <h3>國際來回機票（已實付）</h3>
+            <span class="pill pill-emerald">阿聯酋 ＋ 冰島航空</span>
+          </div>
+          <div class="card-sub stack-sm">
+            <strong>去程｜2027/09/14 – 09/15</strong>
+            <p>09/14 23:50 TPE → 杜拜 → 奧斯陸（<strong>轉機 1h15m・非歐盟無法走 eGate，須聯程一本票並直奔申根海關＋EES</strong>）→ <strong>09/15 14:45 抵 KEF</strong></p>
+          </div>
+          <div class="card-sub stack-sm">
+            <strong>回程｜2027/09/27 – 09/28</strong>
+            <p><strong>09/27 07:50 KEF 起飛</strong> → 奧斯陸 → 杜拜 → 09/28 16:15 返抵 TPE</p>
+          </div>
+          <div class="flex-between flex-wrap gap-2" style="padding-top:4px;">
+            <span class="text-xs muted">託運行李：每人 25 kg</span>
+            <strong style="font-family:var(--font-mono);">NT$36,705 / 人（已實付）</strong>
+          </div>
+        </div>
+
+        <div class="card stack-sm">
+          <div class="flex-between flex-wrap gap-2">
+            <h3>自駕租車（已確認）</h3>
+            <span class="pill pill-emerald">Lotus Car Rental</span>
+          </div>
+          <div class="card-sub stack-sm">
+            <strong>Kia Sorento 4x4 自排七人座（共 11 整天）</strong>
+            <p>取車：<strong>09/15 16:30 KEF</strong> → 還車：<strong>09/26 16:30 KEF</strong></p>
+          </div>
+          <div class="card-sub stack-sm">
+            <strong>保障與稅費涵蓋</strong>
+            <p>含白金全險（Platinum，<strong>含涉水過河與底盤險</strong>；F249 Krossá 河與嚴重過失除外）、額外駕駛、道路救援，且<strong>既有訂單已含冰島 6.95 ISK/km 里程道路稅（採每日固定值計收）</strong>。</p>
+          </div>
+          <div class="flex-between flex-wrap gap-2" style="padding-top:4px;">
+            <span class="text-xs muted">4 人平分單人平均</span>
+            <strong style="font-family:var(--font-mono);">ISK 89,595 <span id="car-rental-twd">/ 約 NT$23,384</span></strong>
+          </div>
+        </div>
+      </div>
+
+      <!-- Design Philosophy & Practical Q&A -->
+      <div class="card stack-md">
+        <div class="flex-between flex-wrap gap-2">
+          <h3>為什麼這樣排？旅伴秒懂四大設計脈絡</h3>
+          <span class="pill pill-slate">規劃鐵律與取捨說明</span>
+        </div>
+        <div id="faq-whys-grid" class="grid-2"></div>
+      </div>
+
+      <div class="card stack-md">
+        <div class="flex-between flex-wrap gap-2">
+          <h3>旅伴常見實務 Q&amp;A（轉機、體力、行李與洗衣）</h3>
+          <span class="pill pill-amber">行前安心指南</span>
+        </div>
+        <div id="practical-qa-grid" class="grid-2"></div>
+      </div>
+
+      <!-- September Season & Aurora Window -->
+      <div class="card card-warn stack-md">
+        <h3>9 月中下旬（09/15–09/27）季節、滿月天文與裝備快覽</h3>
+        <div class="grid-5">
+          <div class="card-sub stack-sm">
+            <strong>日照遞減警覺</strong>
+            <p>日落由 9/15 約 19:55 → 9/21 約 19:08 → 9/26 約 18:45（每 2 天少 10 分），務必嚴守 18:00–18:30 收隊。</p>
+          </div>
+          <div class="card-sub stack-sm">
+            <strong>氣候與穿搭</strong>
+            <p>均溫 5–10°C，陣風陣雨頻繁，必備防風防水外殼與中筒防水登山鞋。</p>
+          </div>
+          <div class="card-sub stack-sm">
+            <strong>滿月與極光黃金窗</strong>
+            <p><strong>2027/09/15（D1）滿月！</strong>前五晚月照度 100%→80%，真正的暗空極光黃金窗在 <strong>D8–D11</strong>（9/23 下弦月）。</p>
+          </div>
+          <div class="card-sub stack-sm">
+            <strong>刷卡 PIN 碼與加油</strong>
+            <p>實體卡備 4 位數 PIN 碼；無人加油機必選<strong>固定金額（10,000–15,000 ISK）</strong>，勿按 Fill/Full 防高額圈存。</p>
+          </div>
+          <div class="card-sub stack-sm">
+            <strong>EES / ETIAS 入境</strong>
+            <p>首次入境申根於奧斯陸採集生物辨識；出發前確認 2027 ETIAS 最新公告。</p>
+          </div>
+        </div>
+      </div>
+
+      <!-- Booking Priority Timeline -->
+      <div class="card stack-md">
+        <div class="flex-between flex-wrap gap-2">
+          <h3>預訂與搶票優先時間軸</h3>
+          <span class="pill pill-rose">熱門獨棟木屋與限定餐廳務必提早卡位</span>
+        </div>
+        <div id="booking-timeline-grid" class="grid-4"></div>
+      </div>
+    </section>
+
+    <!-- ==================== 02. 環島地圖與里程步數 ==================== -->
+    <section id="slide-2" class="slide-section stack-lg" aria-label="第 2 頁：環島互動地圖與里程步數">
+      <div class="section-head">
+        <div>
+          <div class="section-head-kicker">CHAPTER 02 · ROUTE &amp; TELEMETRY</div>
+          <h2>環島互動地圖與里程步數健檢</h2>
+          <p>順時針一號公路環島路線圖、每日車程紅線與步數體力負載總覽。</p>
+        </div>
+        <span class="pill pill-cyan">總自駕約 <span class="total-km-text">2,233</span> km</span>
+      </div>
+
+      <div class="card stack-md">
+        <div class="flex-between flex-wrap gap-2">
+          <h3>順時針環島路線全貌</h3>
+          <span class="text-xs muted">點擊地圖上 D1–D12 節點檢視當日重點與連動住宿</span>
+        </div>
+        <div id="iceland-map-container"></div>
+      </div>
+
+      <div class="grid-2">
+        <div class="card stack-sm">
+          <div class="flex-between flex-wrap gap-2">
+            <h3>每日自駕里程（km）vs. 300 km 紅線</h3>
+            <span class="pill pill-amber">警戒線 300 km</span>
+          </div>
+          <div id="km-chart-container" class="chart-box"></div>
+        </div>
+
+        <div class="card stack-sm">
+          <div class="flex-between flex-wrap gap-2">
+            <h3>每日預估步數 vs. 12k / 15k 上限</h3>
+            <span class="pill pill-emerald">舒適體力帶</span>
+          </div>
+          <div id="steps-chart-container" class="chart-box"></div>
+        </div>
+      </div>
+
+      <div class="card stack-md">
+        <div class="flex-between flex-wrap gap-2">
+          <h3>D1–D13 Google Maps 多點自駕路徑總表</h3>
+          <span class="text-xs muted">路徑會隨您的第 4 頁住宿選擇動態切換起終點</span>
+        </div>
+        <div class="table-scroll">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>天數／日期</th>
+                <th>當日路線與重點</th>
+                <th>里程／車程</th>
+                <th>預估步數</th>
+                <th>Google Maps 導航</th>
+              </tr>
+            </thead>
+            <tbody id="maps-overview-tbody"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== 03. 每日互動時間軸 ==================== -->
+    <section id="slide-3" class="slide-section stack-md" aria-label="第 3 頁：每日互動時間軸">
+      <div class="section-head">
+        <div>
+          <div class="section-head-kicker">CHAPTER 03 · DAY-BY-DAY ITINERARY</div>
+          <h2>D1–D13 每日互動時間軸</h2>
+          <p>逐日展開行車節奏、景點停留、即時連動住宿與餐飲備案。</p>
+        </div>
+        <button id="btn-toggle-expand" type="button" class="btn btn-ghost btn-sm no-print" onclick="toggleExpandAllDays()">
+          展開全部 13 天
+        </button>
+      </div>
+
+      <div id="day-pills" class="tab-bar no-print" role="tablist" aria-label="D1 到 D13 天數切換"></div>
+
+      <div id="day-cards-container" class="stack-lg"></div>
+    </section>
+
+    <!-- ==================== 04. 12 晚住宿互動表決板 ==================== -->
+    <section id="slide-4" class="slide-section stack-lg" aria-label="第 4 頁：12 晚住宿互動表決板">
+      <div class="chapter-banner">
+        <img src="assets/cabin-aurora.jpg" alt="北歐極簡木屋靜立於冰島峽灣畔，夜空綻放極光" />
+        <div class="chapter-banner-scrim" aria-hidden="true"></div>
+        <div class="chapter-banner-body">
+          <div>
+            <div class="chapter-kicker">CHAPTER 04 · 12 NIGHTS CURATED STAYS</div>
+            <h2>12 晚住宿互動表決板</h2>
+            <p>所有選擇即時連動每日行車路線、Google Maps 導航、總旅費試算與 LINE 群組摘要。</p>
+          </div>
+          <span class="pill" style="background:rgba(255,255,255,0.16);color:#FFFFFF;border-color:rgba(255,255,255,0.28);">2 房獨棟自煮 ＋ 精選含早飯店</span>
+        </div>
+      </div>
+
+      <!-- Sticky Live Lodging Summary & Presets Bar -->
+      <div class="lodging-toolbar no-print">
+        <div class="flex-between flex-wrap gap-2">
+          <div class="flex-wrap gap-2">
+            <span class="text-sm">12 晚單人住宿合計：<strong id="lodging-live-isk" style="font-family:var(--font-mono);">ISK 0</strong>（<strong id="lodging-live-twd" style="font-family:var(--font-mono);color:var(--cyan);">NT$0</strong>）</span>
+            <span id="lodging-diff-primary" class="delta-badge delta-base">同全首選</span>
+          </div>
+          <div id="lodging-presets-bar" class="flex-wrap gap-2"></div>
+        </div>
+        <div class="flex-between flex-wrap gap-2">
+          <div id="lodging-filter-bar" class="flex-wrap gap-2"></div>
+        </div>
+        <div id="lodging-jump-bar" class="tab-bar" aria-label="快速跳至指定夜晚"></div>
+      </div>
+
+      <div id="lodging-voting-container" class="stack-md"></div>
+    </section>
+
+    <!-- ==================== 05. 美食與超市指南 ==================== -->
+    <section id="slide-5" class="slide-section stack-lg" aria-label="第 5 頁：美食與超市指南">
+      <div class="section-head">
+        <div>
+          <div class="section-head-kicker">CHAPTER 05 · DINING &amp; PROVISIONS</div>
+          <h2>美食、早午餐與超市採買指南</h2>
+          <p>一店一卡，支援關鍵字搜尋、依天數／區域／必訂位篩選，並可一鍵拍板同步至行程與 LINE 摘要。</p>
+        </div>
+        <span id="food-stats-badge" class="pill pill-slate">顯示 0 家</span>
+      </div>
+
+      <div class="card stack-md no-print">
+        <div class="flex-between flex-wrap gap-3">
+          <div class="search-input-wrap">
+            <svg class="search-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <circle cx="11" cy="11" r="8"></circle>
+              <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
+            </svg>
+            <input id="food-search-input" type="search" class="search-input" placeholder="搜尋店名、城鎮、必點料理或超市..." oninput="setFoodSearch(this.value)" aria-label="搜尋美食與超市" />
+          </div>
+          <button id="food-booking-only-btn" type="button" class="pill-btn" onclick="toggleFoodBookingOnly()" aria-pressed="false">
+            僅看建議／必須訂位
+          </button>
+        </div>
+
+        <div id="food-day-filters" class="tab-bar" aria-label="依單日篩選餐廳"></div>
+
+        <div class="flex-between flex-wrap gap-2">
+          <div id="food-cat-filters" class="flex-wrap gap-2"></div>
+          <div id="food-region-filters" class="flex-wrap gap-2"></div>
+        </div>
+      </div>
+
+      <div id="food-guide-grid" class="grid-3"></div>
+
+      <div class="card stack-sm">
+        <button id="removed-shops-toggle" type="button" class="drawer-toggle" onclick="toggleRemovedShops()" aria-expanded="false">
+          <span>查看已主動剔除之公休／更名店家排雷清單（<span id="removed-shops-count">0</span> 家）</span>
+          <span aria-hidden="true">▾</span>
+        </button>
+        <div id="removed-shops-drawer" class="drawer-body">
+          <div id="removed-shops-list" class="grid-2"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== 06. 核心體驗與天候應變 ==================== -->
+    <section id="slide-6" class="slide-section stack-lg" aria-label="第 6 頁：核心體驗與天候應變">
+      <div class="section-head">
+        <div>
+          <div class="section-head-kicker">CHAPTER 06 · EXPERIENCES &amp; CONTINGENCY</div>
+          <h2>核心體驗、地熱溫泉與天候應變</h2>
+          <p>自由勾選冰河湖快艇方案、隨緣溫泉與展館，即時連動 D7／D12 時間軸與旅費試算。</p>
+        </div>
+      </div>
+
+      <!-- Bespoke Dual Landscape Gallery -->
+      <div class="photo-duet">
+        <figure class="photo-frame">
+          <img src="assets/glacier-lagoon.jpg" alt="傑古沙龍冰河湖漂浮冰山與鑽石黑沙灘" />
+          <figcaption>
+            <strong>D7｜瓦特納冰川 ＆ 冰河湖快艇</strong>
+            <span>Glacier Adventure 5–6h 冰川進階探險 ＋ 黃金時刻 Zodiac 遊船</span>
+          </figcaption>
+        </figure>
+        <figure class="photo-frame">
+          <img src="assets/highlands-rhyolite.jpg" alt="蘭德曼納勞卡彩色流紋岩高地與辮狀冰川河谷" />
+          <figcaption>
+            <strong>D9｜彩色高地 Super Jeep 一日遊</strong>
+            <span>免自行涉溪・專業高地四驅車直入蘭德曼納勞卡流紋岩谷</span>
+          </figcaption>
+        </figure>
+      </div>
+
+      <!-- D7 Glacier & Boat Mode Card -->
+      <div class="card card-highlight stack-md">
+        <div class="flex-between flex-wrap gap-2">
+          <h3>D7 冰川探險升級 ＋ 冰河湖快艇設定</h3>
+          <span class="pill pill-cyan">即時連動預算與 D7 時間軸</span>
+        </div>
+
+        <div class="card-sub flex-between flex-wrap gap-3">
+          <div class="stack-sm" style="max-width:720px;">
+            <div class="flex-wrap gap-2">
+              <strong>Glacier Adventure — 5–6h 冰川健行＋初階攀冰／垂降（已拍板核心）</strong>
+              <span class="pill pill-emerald">8 人極小團</span>
+              <button type="button" class="link-pill no-print" onclick="openGlacierPreview()">檢視說明</button>
+            </div>
+            <p>Hali 集合・走進深處藍冰地形並實際體驗冰壁垂降，體力門檻平易近人，提供冰爪、安全吊帶與頭盔。</p>
+          </div>
+          <div style="text-align:right;">
+            <strong style="font-family:var(--font-mono);font-size:var(--fs-lg);">ISK 27,800</strong>
+            <div id="glacier-adv-twd" class="text-xs muted">≈ NT$7,256 / 人</div>
+          </div>
+        </div>
+
+        <div class="stack-sm">
+          <strong class="text-sm">冰河湖 Zodiac 遊船單選（主要行程 vs. 小冰河湖備案）：</strong>
+          <div id="boat-options-grid" class="grid-2"></div>
+        </div>
+      </div>
+
+      <!-- Core Activities (Spacious 2-column grid) -->
+      <div class="card stack-md">
+        <div class="flex-between flex-wrap gap-2">
+          <h3>其餘必選核心活動</h3>
+          <span class="text-xs muted">取消勾選即可即時從總預算排除</span>
+        </div>
+        <div id="core-activities-list" class="grid-2"></div>
+      </div>
+
+      <!-- Optional Springs & Optional Museums -->
+      <div class="grid-2">
+        <div class="card stack-sm">
+          <h3>隨緣地熱溫泉勾選</h3>
+          <p class="text-xs muted">視當日體力與天候彈性加入</p>
+          <div id="optional-springs-list" class="stack-sm"></div>
+        </div>
+
+        <div class="card stack-sm">
+          <h3>次選展館與 D12 選配</h3>
+          <p class="text-xs muted">勾選岩漿庫可自動取代 D12 珍珠樓</p>
+          <div id="optional-museums-list" class="stack-sm"></div>
+        </div>
+      </div>
+
+      <!-- Weather & Contingency Matrix -->
+      <div class="card stack-md">
+        <div class="flex-between flex-wrap gap-2">
+          <h3>天候、強風與封路應變速查表</h3>
+          <span class="pill pill-amber">每日出發前必查 vedur.is ＆ umferdin.is</span>
+        </div>
+        <div class="table-scroll">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>高風險環節／天數</th>
+                <th>異常天候／路況觸發條件</th>
+                <th>即時替代應變方案</th>
+              </tr>
+            </thead>
+            <tbody id="weather-matrix-tbody"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== 07. 預算試算器與 LINE 摘要 ==================== -->
+    <section id="slide-7" class="slide-section stack-lg" aria-label="第 7 頁：預算試算器與 LINE 摘要">
+      <div class="section-head">
+        <div>
+          <div class="section-head-kicker">CHAPTER 07 · BUDGET &amp; COLLABORATION</div>
+          <h2>即時連動單人旅費試算器與 LINE 摘要</h2>
+          <p>匯率、餐飲等級、12 晚住宿與體驗勾選全面連動，一鍵複製旅伴群組表決結論。</p>
+        </div>
+        <div class="flex-wrap gap-2 no-print">
+          <button type="button" class="btn btn-primary" onclick="copyShareUrl()">複製表決分享連結</button>
+          <button type="button" class="btn btn-emerald" onclick="copySummaryToClipboard()">一鍵複製 LINE 摘要</button>
+        </div>
+      </div>
+
+      <!-- Exchange Rate & Dining Tier Controls -->
+      <div class="grid-2 no-print">
+        <div class="card stack-sm">
+          <div class="flex-between gap-2">
+            <strong>冰島克朗匯率模擬（1 ISK → NT$）</strong>
+            <strong id="exchange-rate-label" class="pill pill-cyan" style="font-family:var(--font-mono);">0.261</strong>
+          </div>
+          <input id="exchange-rate-slider" class="rate-slider" type="range" min="0.220" max="0.300" step="0.001" value="0.261" oninput="onRateInput(this.value)" onchange="onRateCommit(this.value)" aria-label="調整冰島克朗兌台幣匯率" />
+          <div class="flex-between text-xs muted" style="font-family:var(--font-mono);">
+            <span>0.220</span>
+            <span>基準 0.261</span>
+            <span>0.300</span>
+          </div>
+        </div>
+
+        <div class="card stack-sm">
+          <strong>13 天餐飲與超市採買風格（單人預估）</strong>
+          <div class="dining-btn-grid">
+            <button type="button" onclick="setDiningStyle('budget')" data-style="budget" class="pill-btn dining-btn">
+              <span>精省平實</span>
+              <small>ISK 85,000</small>
+            </button>
+            <button type="button" onclick="setDiningStyle('balanced')" data-style="balanced" class="pill-btn dining-btn active">
+              <span>均衡標準</span>
+              <small>ISK 105,000</small>
+            </button>
+            <button type="button" onclick="setDiningStyle('gourmet')" data-style="gourmet" class="pill-btn dining-btn">
+              <span>美食升級</span>
+              <small>ISK 125,000</small>
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Breakdown & Donut Visualization -->
+      <div class="grid-2">
+        <div class="card stack-md">
+          <h3>每位旅伴預估旅費明細（4 人平分）</h3>
+          <div id="budget-breakdown-list" class="stack-sm"></div>
+          <div class="budget-total-panel">
+            <div class="flex-between flex-wrap gap-2">
+              <div class="stack-sm" style="gap:3px;">
+                <span class="text-xs muted">單人預估總旅費（含已實付機票）</span>
+                <span id="budget-total-isk" class="text-xs muted" style="font-family:var(--font-mono);">當地花費合計 ISK 0</span>
+              </div>
+              <div id="budget-total-twd" class="metric-val" style="color:var(--cyan);">NT$0</div>
+            </div>
+            <div class="flex-between flex-wrap gap-2" style="padding-top:10px;border-top:1px solid var(--border-divider);">
+              <span id="budget-four-label" class="text-xs muted">四人總預算預估（含機票，依總 ISK × 4 精算）</span>
+              <strong id="budget-four-twd" style="font-family:var(--font-mono);">NT$0</strong>
+            </div>
+          </div>
+        </div>
+
+        <div class="card stack-md">
+          <h3>單人旅費結構占比</h3>
+          <div id="budget-donut-container" class="chart-box"></div>
+        </div>
+      </div>
+
+      <!-- LINE Summary Preview -->
+      <div class="card stack-md">
+        <div class="flex-between flex-wrap gap-2">
+          <h3>LINE 群組表決摘要預覽</h3>
+          <button type="button" class="btn btn-emerald btn-sm no-print" onclick="copySummaryToClipboard()">
+            複製全文貼至 LINE 記事本
+          </button>
+        </div>
+        <pre id="summary-preview-text" class="summary-pre"></pre>
+      </div>
+    </section>
+
+  </main>
+
+  <!-- Floating Bottom Navigation Dock -->
+  <footer class="live-footer no-print">
+    <button id="btn-prev-bottom" type="button" class="btn btn-ghost btn-sm" onclick="changeSlide(-1)">← 上一章</button>
+    <button type="button" class="live-budget-pill" onclick="goToSlide(7)" title="前往預算明細與 LINE 摘要">
+      <span>每人預估 <strong id="footer-per-person-twd">NT$0</strong></span>
+      <span class="footer-sep footer-hide-sm" aria-hidden="true"></span>
+      <span id="footer-pending-badge" class="footer-hide-sm muted">待討論 9 晚</span>
+      <span class="footer-sep" aria-hidden="true"></span>
+      <span id="footer-page-label" class="muted" style="font-family:var(--font-mono);font-size:12px;">1 / 7</span>
+    </button>
+    <button id="btn-next-bottom" type="button" class="btn btn-primary btn-sm" onclick="changeSlide(1)">下一章 →</button>
+  </footer>
+
+  <!-- Preview Modal -->
+  <div id="preview-modal" class="modal-backdrop no-print" role="dialog" aria-modal="true" aria-labelledby="modal-title" onclick="handleModalBackdropClick(event)">
+    <div class="modal-panel stack-md">
+      <div class="flex-between gap-2">
+        <h3 id="modal-title">實景預覽</h3>
+        <button id="modal-close-btn" type="button" class="btn btn-ghost btn-icon" onclick="closePreviewModal()" aria-label="關閉預覽">✕</button>
+      </div>
+      <div id="modal-media-box"></div>
+      <p id="modal-caption" class="text-sm muted"></p>
+    </div>
+  </div>
+
+  <!-- Toast Notification -->
+  <div id="toast-box" class="toast no-print" role="status" aria-live="polite">
+    <span id="toast-message">已複製到剪貼簿！</span>
+  </div>
+
+  <script src="js/data.js"></script>
+  <script src="js/charts.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>

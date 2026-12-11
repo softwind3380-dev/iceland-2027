@@ -1,0 +1,3823 @@
+// ==================== 模組：行程核心資料與旅伴決策脈絡（data-itinerary.js）====================
+// 依 CONTRACT.md 第一節之 1 規範輸出；所有跨頁矛盾與舊版殘留詞彙皆已全面清理修正。
+
+const SLIDES = [
+  { id: 1, short: '1. 提案總覽', title: '1. 提案總覽與決策' },
+  { id: 2, short: '2. 地圖與強度', title: '2. 環島地圖與里程步數' },
+  { id: 3, short: '3. 每日時間軸', title: '3. D1–D13 每日互動時間軸' },
+  { id: 4, short: '4. 住宿表決', title: '4. 12 晚住宿互動表決' },
+  { id: 5, short: '5. 美食與超市', title: '5. 美食、早午餐與超市指南' },
+  { id: 6, short: '6. 活動與備案', title: '6. 體驗、溫泉與天候應變' },
+  { id: 7, short: '7. 預算與摘要', title: '7. 預算試算與 LINE 摘要' }
+];
+
+const FIXED_COSTS = {
+  flightTwd: 36705,
+  carIsk: 89595,
+  fuelParkIsk: 22000
+};
+
+const DINING_ISK = {
+  budget: 85000,
+  balanced: 105000,
+  gourmet: 125000
+};
+
+const GLACIER_ADV_ISK = 27800;
+
+const HIGHLIGHTS_STRIP = [
+  { icon: '🐎', day: 'D3', title: '冰島馬溜蹄體驗', subtitle: '北部牧場 1.5–2h 體驗特有五步態' },
+  { icon: '🐋', day: 'D4', title: '胡薩維克出海賞鯨', subtitle: '冰島賞鯨之都 3h 尋訪座頭鯨' },
+  { icon: '🧊', day: 'D7', title: '5–6h 冰川垂降＋快艇', subtitle: '8 人極小團初階冰攀＋黃金時刻遊船' },
+  { icon: '🏔️', day: 'D9', title: '彩色高地 Super Jeep', subtitle: '專車涉溪免自駕・蘭德曼納勞卡一日遊' },
+  { icon: '🤿', day: 'D11', title: 'Silfra 歐美板塊浮潛', subtitle: '1:6 小團暖氣更衣車・百米能見度冰川水' }
+];
+
+const DECISION_CHECKLIST = [
+  {
+    num: 1,
+    title: '拍板 10 晚待選住宿（9 組選項）',
+    desc: 'D5 與 D12 已鎖定；重點討論 D1 住飯店或省錢自煮、D2 教堂山木屋、D10 住西側（近浮潛＋順路超市）或東側。',
+    targetSlide: 4,
+    actionLabel: '前往住宿表決 →'
+  },
+  {
+    num: 2,
+    title: '確認高強度體驗全員體能與資格',
+    desc: '核對 D7 進階冰川垂降／冰攀（需中筒硬底防水鞋、評估懼高）與 D11 Silfra 乾衣浮潛（須會游泳＋戴隱形眼鏡）。',
+    targetSlide: 6,
+    actionLabel: '查看活動門檻 →'
+  },
+  {
+    num: 3,
+    title: '選擇 D7 冰河湖快艇與 D12 加碼項',
+    desc: '決定傑古沙龍 17:10 主行程或省錢小冰河湖備案；評估 D12 珍珠樓是否改加碼 Inside the Volcano 岩漿庫。',
+    targetSlide: 6,
+    actionLabel: '切換體驗選項 →'
+  },
+  {
+    num: 4,
+    title: '挑選必吃餐廳與隨緣溫泉意向',
+    desc: '確認 D10 番茄溫室、D11 週六雷市餐廳與 Sky Lagoon 等熱門預約清單，並將想去的餐廳標記為「本餐拍板」。',
+    targetSlide: 5,
+    actionLabel: '挑選美食餐廳 →'
+  },
+  {
+    num: 5,
+    title: '對齊總預算上限與行前分工',
+    desc: '確認餐飲風格、每人總預算區間，並分配第二／第三駕駛、訂房訂團窗口與 6 晚自煮共費記帳方式。',
+    targetSlide: 7,
+    actionLabel: '檢視總預算表 →'
+  }
+];
+
+const FAQ_WHYS = [
+  {
+    q: '為什麼採「順時針」環島，而不是多數人的逆時針？',
+    a: '① 9 月中下旬先走北部與東峽灣，趁山區尚未降初雪前穩妥通過，把最震撼的瓦特納冰川、彩色高地與黃金圈留到中後段漸入佳境；② D1 落地先輕鬆開 120 km 至 Borgarnes 適應車況與時差；③ 行程尾聲剛好接上 D11 週六逛雷市週末限定跳蚤市場、D12 週日 Costco 加油還車，節奏零卡關。'
+  },
+  {
+    q: '為什麼排除藍湖溫泉、飛機殘骸、地熱河與半島南側？',
+    a: '① 藍湖與雷克雅內斯南側（43 號公路）近年頻繁受火山活動與封路警戒影響，且團客擁擠票價高，我們改以沿途更美更清幽的 Forest Lagoon、米湖溫泉、Vök Baths 與 Sky Lagoon 彈性取代；② 飛機殘骸來回平走 7–8 km 且地景單一、地熱河山路來回約 3h 極耗腿力，排除後全趟才能守住步數紅線。'
+  },
+  {
+    q: '為什麼用「18:00 入住」當作自煮 vs 外食的分界線？',
+    a: '冰島外食單人單餐約 NT$1,300–2,000 且鄉間餐廳多於 20:00–21:00 打烊。若超過 18:00 才抵住宿還要採買、煮飯、洗碗會累癱並錯過極光黃金窗口，因此採「≤18:00 早到入住＝選兩房獨棟廚房共煮羊排鮭魚省錢又溫馨；>18:00 晚到＝直接住含早飯店免煩惱早晚餐」。'
+  },
+  {
+    q: '全趟 6 晚自煮實際怎麼分工與採買？會不會很累？',
+    a: '6 晚自煮皆優先挑選「單戶兩房獨棟（多附洗碗機）」，4 人可採兩組輪流「主廚備料＋擺盤善後」或一人一菜。冰島超市的醃漬羊排、鮭魚菲力、龍蝦湯罐與沙拉包 25 分鐘就能上桌；9 月車廂約 5–10°C 如同天然冰箱，搭配台灣帶去的輕量保冷袋與調味粉即可。自煮早餐一律簡餐化（吐司、炒蛋、優格、咖啡），確保 09:00 準時出發。'
+  }
+];
+
+const PRACTICAL_QA = [
+  {
+    icon: '🛂',
+    title: '奧斯陸 1h15m 超短轉機 × 2027 EES 生物辨識',
+    summary: '非歐盟無法走 eGate，扣步行與關艙門僅約 45 分過申根海關',
+    points: [
+      '去程於奧斯陸（OSL）轉機僅 1h15m，且首次入境申根須採集 EES 臉部與指紋生物辨識，下機務必直奔海關勿停留逛免稅店。',
+      '行前務必確認為「聯程一本票」（行李直掛 KEF 且享誤機免費改簽保障，分開開票不可行），線上報到盡量劃位前排縮短下機時間。',
+      '預先記下當日 OSL→KEF 下班替代航班與 Lotus 延後取車聯絡電話（+354 787 4444）；若誤機錯過 Bónus Borgarnes 20:00，改停 KEF 旁 Krónan Reykjanesbær（21:00 關）或 D2 09:00 開門速買。'
+    ]
+  },
+  {
+    icon: '🧗',
+    title: '高強度體驗硬門檻與「有人不參加」備案',
+    summary: '下訂前先確認 4 人身體資格、身高體重與眼鏡／裝備需求',
+    points: [
+      'D11 Silfra 乾衣浮潛硬門檻：身高 150–200 cm、體重 45–120 kg、年齡 12+（60+ 須醫師證明）、須會游泳、無嚴重幽閉恐懼、孕婦／心血管呼吸疾病禁入；不可戴框架眼鏡，近視務必戴隱形眼鏡。',
+      'D7 5–6h 進階冰川健行（14+，含冰隙垂降與雙冰斧冰攀）：需穿中筒硬底防水登山鞋（確認是否含租借）並評估懼高與膝蓋負荷。',
+      '若有旅伴不參加某單項：D7 可於 Hali 基地休整／只參加下午冰河湖快艇；D11 可於辛格韋德利遊客中心咖啡廳等候（約 2.5h）；D4 賞鯨建議全員提前 30 分吃暈船藥。'
+    ]
+  },
+  {
+    icon: '🧳',
+    title: '4 人行李上限、輪流駕駛與 Lotus 租車保障',
+    summary: '已含白金全險（含涉水底盤）與每日固定值道路稅',
+    points: [
+      '機票託運每人 25 kg，為容納 4 人行李與公用食材保冷箱，建議每人至多帶 1 咖 28–29 吋行李箱＋1 個軟式隨身包（避免超大寬體硬殼箱）。',
+      'Lotus Platinum 實際含涉水過河與底盤險（F249 Krossá 河與嚴重過失除外），且既有訂單已含冰島 6.95 ISK/km 里程道路稅（每日固定值）；建議安排 2–3 位駕駛輪流分擔（皆帶台灣駕照正本＋國際駕照）。',
+      '租期為 09/15 16:30 – 09/26 16:30（共 11×24h 整天），D9 搭高地團車停民宿免開，實際自駕 11 天；D12 還車於 Flugvellir 6–10 辦公室後搭免費接駁車 3 分返航廈，再步行 2–3 分（約 150m）入住 Aurora Hotel。'
+    ]
+  },
+  {
+    icon: '🌕',
+    title: '滿月天文、極光黃金窗與全趟洗衣節點',
+    summary: '2027/09/15（D1）滿月！真正的暗空極光黃金窗在 D8–D11',
+    points: [
+      '美國海軍天文台（USNO）月相：09/15 滿月（Harvest Moon）、09/23（D9）下弦月。D1–D5 月照度 100%→80%，弱極光易被月光洗淡（僅強磁暴 Kp≥4 明顯，但月光照亮地景很美）；D8–D11 月光最弱，請把追極光熬夜體力留給後半趟！',
+      '預設首選住宿共有 3 個洗衣節點：D3 亞庫來利 Apt. B（第 4 天）、D8–D9 Hvolsvöllur 連住（第 9 天，洗烘最從容）、D10 Mosfellsdalur（或 D11 改選 Hotel Múli 免費自助洗衣房）。',
+      '追極光免半夜冒險開車：下載 Aurora App 並對照冰島氣象局 vedur.is 雲層覆蓋圖，低光害郊區木屋推門即可觀測。'
+    ]
+  },
+  {
+    icon: '📱',
+    title: '冰島自駕必備雙官網、停車 App 與 4 大加油節點',
+    summary: '車牌辨識停車須 24h 內線上繳費，無人加油機切勿按 Fill/Full',
+    points: [
+      '即時路況與安全必存：umferdin.is（即時路況／風速／939 Öxi 與 F208 封路）、safetravel.is（冰島搜救隊氣象警報 App）、vedur.is（雲層與極光）。',
+      '行前統一裝好綁卡 App 防高額代繳罰款：Parka（Kirkjufell、Stuðlagil、Reynisfjara、Skaftafell、Seljalandsfoss 等）、EasyPark（雷市市區）、Checkit.is（東部景點）、Veggjald（D4 Vaðlaheiðargöng 收費隧道）。',
+      '4 大必加滿油節點：D2 Borgarnes／教堂山 → D4 亞庫來利／胡薩維克（備 D5 荒原段 160 km 無大站）→ D6 埃鎮 → D8 Vík／Hvolsvöllur → D12 Costco 加滿（若抵機場前掉格，於機場旁 Orkan/N1 補最後一格留收據）。無人加油機必選「固定金額（10,000–15,000 ISK）」，勿按 Fill/Full 防預授權高額圈存。'
+    ]
+  },
+  {
+    icon: '🗓️',
+    title: '9 月下旬季末變動必查清單（出發前 2–4 週）',
+    summary: '09/15–09/27 跨入平季轉換期，行前務必最後複核這 5 處',
+    points: [
+      '景點與高地：D3 Glaumbær／Áshús（9/20 後轉淡季，9/17 壓線 10:00–16:00）、D9 F208 蘭德曼納勞卡初雪路況（預訂時書面確認自動轉 Þórsmörk 與差額退費）。',
+      '季末餐廳：D1 Englendingavík、D4 Salka／Gamli Baukur、D6 Kaffi Lára（平季週一時段浮動）、D7 Heimahumar 流動餐車（視天候漁獲收攤）與 D5 OBO Diner 營業狀態。',
+      '訂房複核：2027/09 Airbnb 日曆開賣後複核未訂房源之「單晚門檻與清潔費」；D2 Hálsaból（最遲 9/2 15:00 前免費取消）與 D3 Apt. B（最遲 9/16 14:00 前免費取消）若旅伴表決改選他房請務必準時退訂！'
+    ]
+  }
+];
+
+const BOOKING_TIMELINE = [
+  {
+    timing: '決議後 1–2 週內',
+    badge: '最優先・搶稀缺房',
+    color: 'emerald',
+    items: [
+      'D2 Hálsaból（9/2 15:00 前可免費取消）與 D3 Apt. B（9/16 14:00 前可免費取消）已先卡位；鎖定其餘 8 晚待選住宿（特別是 D4 米湖、D7 冰川區與 D8–D9 連住）',
+      '確認 D5（Hótel Hallormsstaður）與 D12（Aurora Hotel 官網直訂含清晨早）訂房細節'
+    ]
+  },
+  {
+    timing: '出發前 6–9 個月',
+    badge: '鎖定小團黃金時段',
+    color: 'cyan',
+    items: [
+      '預訂 D7 Glacier Adventure 09:30《Summer Tour》（僅 8 人極小團最易滿）與傑古沙龍 Zodiac 快艇（官網日曆確認 9/21 場次）',
+      '預訂 D11 DIVE.IS 10:00 Silfra 浮潛（1:6 小團）與 D9 Midgard 蘭德曼納勞卡 Super Jeep（45,000 ISK；書面確認改走 Þórsmörk 退差額規則）'
+    ]
+  },
+  {
+    timing: '出發前 2–3 個月',
+    badge: '人氣餐廳與溫泉',
+    color: 'amber',
+    items: [
+      '經 Dineout 搶訂 D10 12:15 Friðheimar 番茄溫室餐廳（極搶手，無位即啟動 Efstidalur II 或 Vínstofa 備案）',
+      '預訂 D3 Lýtingsstaðir 13:00 騎馬 2h（14,000 ISK）、D4 胡薩維克賞鯨船，以及若確定加碼之 D11 Sky Lagoon（須改 16:30 先泡再吃晚餐）'
+    ]
+  },
+  {
+    timing: '出發前 2–4 週',
+    badge: '餐廳訂位與行前檢核',
+    color: 'purple',
+    items: [
+      '預訂 D11 週六雷市晚餐（Messinn / Old Iceland，遲到僅保留 10 分）、D5 Hótel Hallormsstaður Kol Bistro 晚餐、D7 Hotel Skaftafell 20:00 晚餐',
+      '辦國際駕照、開通實體卡 4 位數 PIN 碼、安裝 Parka／EasyPark／Veggjald／SafeTravel、確認 2027 ETIAS 與 5 處季末營業狀態'
+    ]
+  }
+];
+
+const DAYS_DATA = [
+  {
+    day: 'D1',
+    date: '09/15 (三)',
+    region: 'nw',
+    regionLabel: '西北部',
+    title: 'KEF 落地取車 → Bónus 首站採買 → Borgarnes 郊區入住',
+    shortSpot: 'Borgarnes 郊區',
+    km: 120,
+    driveTime: '1h38m',
+    steps: 3000,
+    stepsNote: '輕鬆',
+    stepsAlert: false,
+    kmWarning: '',
+    dinnerRule: '>18:00 外食＋含早',
+    isSelfCook: false,
+    origin: 'Keflavik International Airport',
+    destination: 'Hotel Vesturland, Borgarnes',
+    waypoints: ['Bonus Borgarnes'],
+    wpSummary: 'KEF → Bónus Borgarnes → 隔壁快速晚餐 → Hótel Vesturland（官網贈早＋Spa）',
+    travelMode: '',
+    mapBtnLabel: '',
+    altOrigin: '',
+    altDestination: '',
+    altWaypoints: [],
+    altAvoid: '',
+    altMapLabel: '',
+    glacierNote: '',
+    presenterNote: '重點提醒奧斯陸 1h15m 轉機＋EES 申根海關節奏；本日為 2027/09/15 滿月，故改選鎮中心 24h 櫃檯之 Hótel Vesturland（官網直訂贈早＋免費 Spa）最順路省力！Bónus Borgarnes（Digranesgata 6）正隔壁就是 Grillhúsið（Digranesgata 4），採買完直接吃熱漢堡開 2 分鐘即入住休息。若改選 Thursstadir Airbnb 須加買 D1 晚餐與 D2 早餐。',
+    preview: {
+      title: 'Borgarnes 峽灣與雷克雅內斯出發段',
+      caption: '全柏油 1 號公路輕鬆暖身 120 km，採買＋隔壁快餐後 2 分鐘進 Hótel Vesturland 泡 Spa 休息',
+      imgUrl: 'https://commons.wikimedia.org/wiki/Special:FilePath/Borgarnes_Iceland.jpg?width=640',
+      palette: ['#0e7490', '#0f172a'],
+      emoji: '✈️'
+    },
+    timeline: [
+      { time: '14:45', text: 'KEF 落地通關領取託運行李（申根入境已於奧斯陸完成）', query: 'Keflavik International Airport', highlight: false },
+      { time: '16:30', text: 'Lotus Car Rental 取車驗車（Kia Sorento 4x4 七人座）', query: 'Lotus Car Rental, Keflavik', highlight: true },
+      { time: '18:30', text: 'Bónus Borgarnes 採買全趟公用油鹽零食與 D2 食材（20:00 打烊）', query: 'Bonus Borgarnes', highlight: true },
+      { time: '19:00', text: '正隔壁 Grillhúsið 快速晚餐（或開 2 分先入住再吃館內 Nes Brasserie／步行覓食）', query: 'Grillhusid Borgarnes', highlight: false },
+      { time: '19:45', text: '入住 Hótel Vesturland（24h 櫃檯＋官網免費 Spa），長途飛行後早歇調時差', query: 'Hotel Vesturland, Borgarnes', highlight: false }
+    ],
+    breakfastText: '機上餐食（奧斯陸轉機輕食）',
+    breakfastQuery: '',
+    selfCookDinnerNote: '',
+    supermarket: { text: 'Bónus Borgarnes（每日 09:00–20:00，必買齊全趟油鹽與 D2 食材；若奧斯陸轉機延誤錯過 20:00，改停 KEF 旁 Krónan Reykjanesbær〔至 21:00〕或 D2 09:00 開門速買）', query: 'Bonus Borgarnes' },
+    spring: '首選 Hótel Vesturland 官網直訂免費附設館內 Spa（桑拿／熱水池），洗去長途飛行疲憊',
+    rainBackup: '全程 1 號柏油公路，抵達後直接於隔壁 Grillhúsið 或飯店館內 Nes Brasserie 用餐。'
+  },
+  {
+    day: 'D2',
+    date: '09/16 (四)',
+    region: 'nw',
+    regionLabel: '西北部',
+    title: '熔岩瀑布 → 斯奈山 574 海線西端雙經典 → 教堂山已預訂獨棟自煮',
+    shortSpot: '教堂山山腳（已預訂）',
+    km: 313,
+    driveTime: '4h22m',
+    steps: 10300,
+    stepsNote: '適中（9.3k–10.6k）',
+    stepsAlert: false,
+    kmWarning: '晴天走 574 西端微超 300km（313km）；暴雨切 54 僅 288km',
+    dinnerRule: '≤18:00 自煮共餐',
+    isSelfCook: true,
+    origin: 'Hotel Vesturland, Borgarnes',
+    destination: 'Halsabol Sumarhus, Grundarfjordur',
+    waypoints: ['Hraunfossar', 'Budakirkja', 'Arnarstapi', 'Londrangar', 'Djupalonssandur', 'Kirkjufell'],
+    wpSummary: 'Borgarnes →〔彈性 Deildartunguhver〕→ 熔岩瀑布 →〔退潮彈性 Ytri Tunga〕→ 黑教堂 → Arnarstapi → 574 西端 Lóndrangar＋Djúpalónssandur → 教堂山 → Hálsaból',
+    travelMode: '',
+    mapBtnLabel: '',
+    altOrigin: 'Hotel Vesturland, Borgarnes',
+    altDestination: 'Halsabol Sumarhus, Grundarfjordur',
+    altWaypoints: ['Hraunfossar', 'Budakirkja', 'Arnarstapi', 'Kirkjufell'],
+    altAvoid: '',
+    altMapLabel: '暴雨切 54 號山路短版 (288km / 3h57m)',
+    glacierNote: '',
+    presenterNote: '斯奈山「冰島縮影」升級全收版！維持 09:00 出發：① Deildartunguhver（<2km 免費）與 Ytri Tunga（視退潮看海豹）列為彈性快停；② 晴天走 574 全柏油海線多 +25 km 收完 4.8★ Djúpalónssandur 沉船黑卵石海灘與 4.7★ Lóndrangar 海蝕柱（兩個彈性點略過 17:20 抵、全停約 18:05 抵，9/16 日落 19:50 仍亮）；③ 暴雨直接切 54 號山路或改訪 Vatnshellir 熔岩洞穴！當晚已預訂 Hálsaból 兩房獨棟＋私人熱水池。',
+    preview: {
+      title: 'Kirkjufell 教堂山與斯奈山西端 574 海線',
+      caption: '9 月秋色熔岩瀑布＋黑教堂＋西端海蝕柱與沉船黑石灘，收尾教堂山山腳已預訂獨棟木屋',
+      imgUrl: 'https://commons.wikimedia.org/wiki/Special:FilePath/Kirkjufell_Iceland.jpg?width=640',
+      palette: ['#047857', '#0f172a'],
+      emoji: '⛰️'
+    },
+    timeline: [
+      { time: '09:00', text: 'Hótel Vesturland 免費自助早餐後準時出發', query: '', highlight: false },
+      { time: '彈性', text: '【彈性快停】Deildartunguhver 歐洲最大流量地熱泉（順路 <2 km、免費、15 分／300 步）', query: 'Deildartunguhver', highlight: false },
+      { time: '09:45', text: 'Hraunfossar 熔岩瀑布與兒童瀑布（4.8★・9 月金黃秋色巔峰，40 分）', query: 'Hraunfossar', highlight: true },
+      { time: '彈性', text: '【視退潮彈性快看】Ytri Tunga 野生海豹金色沙灘（退潮易見海豹停 15–20 分；漲潮或趕路可直接略過）', query: 'Ytri Tunga', highlight: false },
+      { time: '12:05', text: 'Búðakirkja 黑教堂電影感拍照打卡（20 分）', query: 'Budakirkja', highlight: false },
+      { time: '12:45', text: 'Arnarstapi 快速午餐（Stapinn 45 分；或黑教堂旁 Hótel Búðir）＋ 玄武岩海崖＆石拱門步道（45 分）', query: 'Arnarstapi', highlight: true },
+      { time: '14:25', text: '【晴天走 574 海線】Lóndrangar 75m 玄武岩海蝕柱（4.7★・20 分；暴雨直接切 54 號山路往教堂山）', query: 'Londrangar', highlight: true },
+      { time: '14:55', text: '【晴天走 574 海線】Djúpalónssandur 黑卵石沉船海灘（4.8★・40 分・舉重石與沉船殘骸，留意瘋狗浪）', query: 'Djupalonssandur', highlight: true },
+      { time: '16:25', text: '沿 574 北岸海線抵 Kirkjufell 教堂山＆瀑布傍晚斜光拍照（45 分）', query: 'Kirkjufell', highlight: true },
+      { time: '17:20', text: '約 17:20–18:05 入住已預訂 Hálsaból Sumarhús 獨棟共煮＋私人熱水池（視彈性點停留而定）', query: 'Halsabol Sumarhus, Grundarfjordur', highlight: true }
+    ],
+    breakfastText: 'D1 Hótel Vesturland 官網直訂免費自助早餐（07:00–10:00）',
+    breakfastQuery: '',
+    selfCookDinnerNote: '教堂山已預訂 Hálsaból 兩房獨棟共煮晚餐（使用 D1 於 Bónus Borgarnes 買齊之食材，單人約 ISK 3,000–4,000）',
+    supermarket: { text: '食材已於 D1 Bónus Borgarnes 買齊（教堂山小超市週四 18:00 打烊，僅補零食）', query: 'Bonus Borgarnes' },
+    spring: '已預訂首選 Hálsaból 兩房獨棟自帶私人戶外熱水池',
+    rainBackup: '狂風暴雨時於 Arnarstapi 直接改切 54 號山路直赴教堂山（省 25 km／1h25m），或就近預約 574 路旁室內 Vatnshellir 熔岩洞穴導覽（45 分、恆溫 6°C、4.6★）。'
+  },
+  {
+    day: 'D3',
+    date: '09/17 (五)',
+    region: 'nw',
+    regionLabel: '西北部',
+    title: '08:30 北上 → Lýtingsstaðir 13:00 騎馬 2h → 亞庫來利市區外帶散步 → 東岸 Apt. B',
+    shortSpot: '亞庫來利東岸（已預訂）',
+    km: 390,
+    driveTime: '5h15m',
+    steps: 6200,
+    stepsNote: '輕鬆',
+    stepsAlert: false,
+    kmWarning: '全趟唯一長距趕路例外日（≤400km）',
+    dinnerRule: '≤18:00 自煮共餐',
+    isSelfCook: true,
+    origin: 'Halsabol Sumarhus, Grundarfjordur',
+    destination: 'Sunnuhlid, Svalbardseyri, Akureyri',
+    waypoints: ['Olis Varmahlid', 'Lytingsstadir, Varmahlid', 'Akureyrarkirkja', 'Bonus Akureyri'],
+    wpSummary: '教堂山 → Olís 午餐 → Lýtingsstaðir 13:00 騎馬 2h → 亞庫來利市區散步外帶 → Bónus → 東岸 Apt. B',
+    travelMode: '',
+    mapBtnLabel: '',
+    altOrigin: '',
+    altDestination: '',
+    altWaypoints: [],
+    altAvoid: '',
+    altMapLabel: '',
+    glacierNote: '',
+    presenterNote: '因原 Hestasport 1.5h 僅 10:00/15:30，已升級改訂同區 Skagafjörður 老牌牧場 Lýtingsstaðir 13:00 2 小時場（更便宜且 15:00 就結束）！提前 08:30 出發、12:05 吃 Olís 午餐，16:15 抵亞庫來利還多出 40 分鐘逛市區愛心紅綠燈＋大教堂＋外帶 Brynja 冰淇淋／熱狗／麵包，17:50 穩穩入住已預訂東岸 Apt. B（免隧道＋附洗衣機），D4 早上免再回頭進市區！',
+    preview: {
+      title: 'Lýtingsstaðir 冰島馬騎乘與亞庫來利市區',
+      caption: '在冰島馬術之鄉騎乘 2 小時，傍晚順逛亞庫來利買冰淇淋與隔日麵包，17:50 入住東岸農莊',
+      imgUrl: 'https://commons.wikimedia.org/wiki/Special:FilePath/Icelandic_Horse_in_Skagafj%C3%B6r%C3%B0ur.jpg?width=640',
+      palette: ['#1d4ed8', '#0f172a'],
+      emoji: '🐎'
+    },
+    timeline: [
+      { time: '08:30', text: 'Hálsaból 自煮早餐後提前 30 分出發北上（約 273 km / 3h35m，兩位駕駛輪開）', query: '', highlight: false },
+      { time: '12:05', text: 'Olís Varmahlíð（Grill 66）1 號公路旁順路快速午餐（40 分，距牧場僅 12 分）', query: 'Olis Varmahlid', highlight: false },
+      { time: '13:00', text: 'Lýtingsstaðir（lythorse.is）冰島馬騎乘 2 小時（13:00–15:00｜ISK 14,000／人，體驗溜蹄步態）', query: 'Lytingsstadir, Varmahlid', highlight: true },
+      { time: '16:15', text: '亞庫來利市區 40 分精華散步：愛心紅綠燈、Hafnarstræti 主街、亞庫來利大教堂（外帶 Brynja 冰淇淋／Pylsuvagninn 熱狗／17:00 前買麵包坊隔日早餐）', query: 'Akureyrarkirkja', highlight: true },
+      { time: '17:00', text: '亞庫來利 Bónus / Nettó Glerártorg 採買羊排與鮭魚（兩家皆 20:00 打烊）', query: 'Bonus Akureyri', highlight: false },
+      { time: '17:50', text: '跨海堤（免過收費隧道）入住已預訂東岸 Apt. B 兩房農莊自煮＋首波洗衣', query: 'Sunnuhlid, Svalbardseyri, Akureyri', highlight: true }
+    ],
+    breakfastText: 'D2 教堂山木屋自煮早餐',
+    breakfastQuery: '',
+    selfCookDinnerNote: '亞庫來利東岸已預訂 Apt. B 兩房共煮（Bónus 買齊羊排、鮭魚與 D4 早餐，單人約 ISK 3,000–4,000）',
+    supermarket: { text: 'Bónus Akureyri（每日 10:00–20:00）或 Nettó Glerártorg（每日 09:00–20:00）', query: 'Bonus Akureyri' },
+    spring: 'Forest Lagoon 森林無邊際溫泉（距東岸住宿約 10–15 分，夜泡營業至 23:30–24:00）',
+    rainBackup: '騎馬遇雨業者提供防水裝備；市區散步可視風雨改純買外帶麵包／冰淇淋直接進超市。'
+  },
+  {
+    day: 'D4',
+    date: '09/18 (六)',
+    region: 'nw',
+    regionLabel: '西北部',
+    title: '83/84 免隧道 → 眾神瀑布 → 11:30 提早午餐＆賞鯨 → 前移米湖黑色城堡＋熔岩洞',
+    shortSpot: '米湖郊區',
+    km: 148,
+    driveTime: '2h05m',
+    steps: 9800,
+    stepsNote: '適中（9,800）',
+    stepsAlert: false,
+    kmWarning: '',
+    dinnerRule: '≤18:30 自煮共餐',
+    isSelfCook: true,
+    origin: 'Sunnuhlid, Svalbardseyri, Akureyri',
+    destination: 'Hlid Cottages, Myvatn',
+    waypoints: ['Godafoss Waterfall', 'Husavik Harbour', 'Netto Husavik', 'Dimmuborgir', 'Grjotagja'],
+    wpSummary: '東岸 Apt. B →（83/84 免隧道）→ 眾神瀑布 → 11:30 午餐＆賞鯨 → Nettó → 黑色城堡＋熔岩洞 → 米湖住宿',
+    travelMode: '',
+    mapBtnLabel: '',
+    altOrigin: 'Sunnuhlid, Svalbardseyri, Akureyri',
+    altDestination: 'Hlid Cottages, Myvatn',
+    altWaypoints: ['Godafoss Waterfall', 'Husavik Harbour', 'Netto Husavik'],
+    altAvoid: 'tolls',
+    altMapLabel: '若下船太累略過黑色城堡直抵米湖 (133km / 1h50m)',
+    glacierNote: '',
+    presenterNote: 'D3 已逛完亞庫來利市區，且東岸 Apt. B 就在 83 號中段，今天 09:00 直接往東北走 83/84 免付 2,216 ISK 隧道費、35 分鐘就到眾神瀑布！提早 11:30 吃午餐徹底避開賞鯨報到（須提前 30–40 分）壓力；傍晚 17:30 順手收掉 Dimmuborgir（＋彈性 Grjótagjá），幫 D5 徹底降壓！',
+    preview: {
+      title: 'Goðafoss 眾神瀑布與胡薩維克賞鯨',
+      caption: '上午半圓形史詩瀑布、下午北海追鯨、傍晚順收米湖黑色城堡幫隔日減壓',
+      imgUrl: 'https://commons.wikimedia.org/wiki/Special:FilePath/Godafoss_waterfall_Iceland.jpg?width=640',
+      palette: ['#0369a1', '#0f172a'],
+      emoji: '🐋'
+    },
+    timeline: [
+      { time: '09:00', text: '東岸 Apt. B 出發（走 83/84 號免過收費隧道直奔，約 35 分抵瀑布、免繞回市區）', query: '', highlight: false },
+      { time: '09:35', text: '眾神瀑布 Goðafoss 早拍避人潮（50 分）', query: 'Godafoss Waterfall', highlight: true },
+      { time: '11:05', text: '胡薩維克港邊提早午餐（推薦 11:30 開門吃 Salka／Gamli Baukur 免趕船；吃 Naustið 須 12:00 準時速吃）', query: 'Husavik Harbour', highlight: false },
+      { time: '12:35', text: '報到換防寒服 → 13:15–16:15 胡薩維克賞鯨船 3 小時（Gentle Giants 13:15／North Sailing 13:00 須 12:20 報到；提前 30 分吃暈船藥）', query: 'Husavik Harbour', highlight: true },
+      { time: '16:20', text: 'Nettó Húsavík 採買米湖晚餐與 D5 早餐食材（下船 3 分鐘順路，週六至 20:00）', query: 'Netto Husavik', highlight: false },
+      { time: '17:30', text: '★ 前移自 D5：Dimmuborgir 黑色城堡熔岩迷宮（40 分・傍晚無團客）', query: 'Dimmuborgir', highlight: true },
+      { time: '18:15', text: '★ 彈性快拍：Grjótagjá 熔岩地熱洞穴（15 分・免費・僅洞口拍照嚴禁下水；距 Hlíð 僅 6 分）', query: 'Grjotagja', highlight: false },
+      { time: '18:35', text: '入住米湖低光害兩房獨棟共煮（日落 19:38 前天仍亮；Earth Lagoon 開至 22:00）', query: 'Hlid Cottages, Myvatn', highlight: true }
+    ],
+    breakfastText: 'D3 亞庫來利東岸 Apt. B 自煮早餐（配前日外帶麵包坊烘焙）',
+    breakfastQuery: '',
+    selfCookDinnerNote: '米湖兩房獨棟共煮（於 Nettó Húsavík 買齊帶入比米湖小店划算許多，單人約 ISK 3,000–4,000）',
+    supermarket: { text: 'Nettó Húsavík（週六 08:00–20:00，賞鯨下船 3 分鐘順路最省）', query: 'Netto Husavik' },
+    spring: '米湖溫泉 Earth Lagoon（12:00–22:00；首選 Hlíð 距溫泉僅 5 分鐘，Geitafell 約 20 分鐘）',
+    rainBackup: '賞鯨若因強浪停航 → 改逛高評價室內胡薩維克鯨魚博物館，並提早赴米湖泡溫泉。'
+  },
+  {
+    day: 'D5',
+    date: '09/19 (日)',
+    region: 'se',
+    regionLabel: '東南部',
+    title: '米湖減壓版：地熱泥漿＋火山口 → 黛提瀑布 → Stuðlagil → 18:35 天亮入住飯店吃 Kol Bistro',
+    shortSpot: '東部森林湖畔（已鎖定）',
+    km: 295,
+    driveTime: '4h10m',
+    steps: 11000,
+    stepsNote: '安全（11,000）',
+    stepsAlert: false,
+    kmWarning: '',
+    dinnerRule: '飯店 2F Kol Bistro 單點＋含早',
+    isSelfCook: false,
+    origin: 'Hlid Cottages, Myvatn',
+    destination: 'Hotel Hallormsstadur',
+    waypoints: ['Hverir', 'Krafla Viti Crater', 'Vogafjos Farm Resort', 'Dettifoss West Side', 'Studlagil Canyon East Side Parking Klaustursel'],
+    wpSummary: '米湖 → Hverir → Krafla Víti → Vogafjós 午餐 → 黛提西岸 → Stuðlagil 東岸 → 18:35 直抵 Hótel Hallormsstaður 晚餐',
+    travelMode: '',
+    mapBtnLabel: '',
+    altOrigin: '',
+    altDestination: '',
+    altWaypoints: [],
+    altAvoid: '',
+    altMapLabel: '',
+    glacierNote: '',
+    presenterNote: 'D4 傍晚已收掉黑色城堡，今天徹底解除 300 km 與 12,000 步雙警報（降為 295 km / 11,000 步）！⚠️ Stuðlagil 務必開過白橋停第二停車場 Klaustursel（切勿停橋前第一停車場會變 10 km/3h 爆腿）且進前先上廁所。晚間不繞停埃鎮、18:35 天亮直抵 Hótel Hallormsstaður 卸行李再下樓吃 2F Kol Bar & Bistro 單點（註：Lauf Buffet 只到 9 月中；埃鎮 Salt Café 列備案）！',
+    preview: {
+      title: 'Dettifoss 黛提瀑布與 Stuðlagil 玄武岩峽谷',
+      caption: '歐洲水流量最大瀑布加上六角玄武岩峽谷，18:35 天亮入住森林飯店享 Kol Bistro 單點晚餐',
+      imgUrl: 'https://commons.wikimedia.org/wiki/Special:FilePath/Dettifoss_Iceland.jpg?width=640',
+      palette: ['#b45309', '#0f172a'],
+      emoji: '🌋'
+    },
+    timeline: [
+      { time: '09:00', text: '米湖出發 → 09:15 Hverir 硫磺地熱泥漿區（40 分）', query: 'Hverir', highlight: false },
+      { time: '10:10', text: 'Krafla Víti 火山口湖（40 分，含車程）', query: 'Krafla Viti Crater', highlight: false },
+      { time: '11:15', text: '米湖農場餐廳午餐（Vogafjós 11:30 輕食／12:00 正餐，或 Daddi\'s Pizza 12:00）', query: 'Vogafjos Farm Resort', highlight: false },
+      { time: '13:00', text: '黛提瀑布西岸 Dettifoss（60 分・862 柏油路；【彈性】若下午峽谷走西岸觀景台，可加走 Selfoss 瀑布 +25 分／1,500 步）', query: 'Dettifoss West Side', highlight: true },
+      { time: '15:15', text: 'Stuðlagil 柱狀玄武岩峽谷（⚠️ 務必開過白橋停第二停車場 Klaustursel，進峽谷前先上廁所；雨天改西岸平走省 4,500 步）', query: 'Studlagil Canyon East Side Parking Klaustursel', highlight: true },
+      { time: '18:35', text: '日落（19:25）前天亮直抵 Hótel Hallormsstaður 卸行李換輕裝，免開森林夜路', query: 'Hotel Hallormsstadur', highlight: true },
+      { time: '19:00', text: '★ 飯店 2F Kol Bar & Bistro 單點晚餐（18:00–22:00；Lauf Buffet 僅至 9 月中；埃鎮 Salt Café／N1 列備案）', query: 'Hotel Hallormsstadur', highlight: true }
+    ],
+    breakfastText: 'D4 米湖木屋自煮早餐',
+    breakfastQuery: '',
+    selfCookDinnerNote: '',
+    supermarket: { text: '本日採外食＋飯店含早，無須採買生鮮', query: '' },
+    spring: '入住後使用飯店戶外熱水池與桑拿，或經過埃鎮順遊 Vök Baths（12:00–22:00）',
+    rainBackup: 'Stuðlagil 遇豪雨泥濘 → 改停西岸停車場平走 10 分鐘至高架觀景台（步數降為約 6,500 步，上午可彈性補走 Selfoss）。'
+  },
+  {
+    day: 'D6',
+    date: '09/20 (一)',
+    region: 'se',
+    regionLabel: '東南部',
+    title: '東部秋林 → Gufufoss → 塞濟斯菲厄澤 → Stokksnes → Nettó 行動糧 → 赫本龍蝦',
+    shortSpot: '赫本（Höfn）郊區',
+    km: 279,
+    driveTime: '4h27m',
+    steps: 9400,
+    stepsNote: '適中',
+    stepsAlert: false,
+    kmWarning: '',
+    dinnerRule: '>18:00 外食＋含早',
+    isSelfCook: false,
+    origin: 'Hotel Hallormsstadur',
+    destination: 'Milk Factory, Hofn',
+    waypoints: ['Gufufoss', 'Seydisfjordur', 'Stokksnes', 'Netto Hofn'],
+    wpSummary: 'Hallormsstaður → Gufufoss（零繞路）→ 塞濟斯菲厄澤 → Stokksnes → Nettó Höfn → 赫本住宿',
+    travelMode: '',
+    mapBtnLabel: '',
+    altOrigin: 'Hotel Hallormsstadur',
+    altDestination: 'Milk Factory, Hofn',
+    altWaypoints: ['Gufufoss', 'Seydisfjordur', 'Reydarfjordur', 'Breiddalsvik', 'Djupivogur', 'Stokksnes', 'Netto Hofn'],
+    altAvoid: '',
+    altMapLabel: '霧雨／施工備案：1 號全柏油海線含 Nettó (351km / 5h14m)',
+    glacierNote: '',
+    presenterNote: '維持 10:30 退房完整享受早晨金黃秋林，翻越 93 號山嶺順路零繞路快停 Gufufoss 瀑布（+15m）！晴天走 939 Öxi 捷徑僅 279 km；若當日遇濃霧大雨或 2027 新 Öxi 工程施工，由駕駛視路況彈性提早退房或改走 1 號全柏油海線（+47m）。17:30 必停 Nettó Höfn（開至 20:00）備齊 D7 冰川行動糧！',
+    preview: {
+      title: '塞濟斯菲厄澤彩虹街與 Stokksnes 天空之鏡',
+      caption: '走訪冰島最大秋色森林、Gufufoss 與童話小鎮，傍晚抵龍蝦之都赫本大啖小龍蝦',
+      imgUrl: 'https://commons.wikimedia.org/wiki/Special:FilePath/Seydisfjordur_Blue_Church.jpg?width=640',
+      palette: ['#0f766e', '#0f172a'],
+      emoji: '🦞'
+    },
+    timeline: [
+      { time: '07:30', text: 'Hótel Hallormsstaður 免費自助早餐', query: 'Hotel Hallormsstadur', highlight: false },
+      { time: '08:45', text: '推門慢走冰島最大秋林 Hallormsstaðaskógur（樹木園＋石拱橋 2.8 km）', query: 'Hallormsstadaskogur', highlight: false },
+      { time: '10:30', text: '退房翻越 93 號山嶺前往東峽灣（若雨天或 939 施工可視當日路況提早退房）', query: '', highlight: false },
+      { time: '11:10', text: '★ 新增：Gufufoss 瀑布快停（93 號公路旁零繞路・15 分／400 步・免費）', query: 'Gufufoss', highlight: true },
+      { time: '11:30', text: '塞濟斯菲厄澤彩虹街藍教堂拍照＋午餐（Kaffi Lára 平季週一時段浮動，行前確認；翻山前埃鎮快食可選 N1）', query: 'Seydisfjordur', highlight: true },
+      { time: '13:00', text: '南下東峽灣（晴天走 939 捷徑 279 km；施工或霧雨彈性改走 1 號全柏油海線 351 km）', query: '', highlight: false },
+      { time: '16:25', text: 'Stokksnes 黑沙灘與蝙蝠山天空之鏡（門票約 1,100–1,200 ISK/人）', query: 'Stokksnes', highlight: true },
+      { time: '17:40', text: 'Nettó Höfn 採買隔日 D7 冰川上吃的行動糧（08:00–20:00；三明治、堅果、巧克力、飲水）', query: 'Netto Hofn', highlight: true },
+      { time: '18:05', text: '赫本港邊龍蝦晚餐 → 約 19:35 抵赫本郊區飯店入住（Milk Factory 櫃檯至 21:00）', query: 'Pakkhus Restaurant, Hofn', highlight: true }
+    ],
+    breakfastText: 'Hótel Hallormsstaður 免費自助早餐',
+    breakfastQuery: 'Hotel Hallormsstadur',
+    selfCookDinnerNote: '',
+    supermarket: { text: 'Nettó Höfn（每日 08:00–20:00，17:30 順路必停！備齊 D7 冰川 5–6h 行動糧與飲水）', query: 'Netto Hofn' },
+    spring: '無（抵赫本早休養精蓄銳，準備隔日 08:15 提早出發冰川探險）',
+    rainBackup: '939 碎石山口遇濃霧豪雨 → 果斷經 Reyðarfjörður 改走 1 號全柏油海線（避開 95 山路，351 km / +47 分）。'
+  },
+  {
+    day: 'D7',
+    date: '09/21 (二)',
+    region: 'se',
+    regionLabel: '東南部',
+    title: 'Glacier Adventure 5–6h 冰川垂降 → 17:10 黃金時刻快艇 → 冰川區入住',
+    shortSpot: 'Skaftafell 冰川區',
+    km: 116,
+    driveTime: '1h28m',
+    steps: 13500,
+    stepsNote: '單日警戒 (13,500)',
+    stepsAlert: true,
+    kmWarning: '',
+    dinnerRule: '>18:00 外食＋含早',
+    isSelfCook: false,
+    origin: 'Milk Factory, Hofn',
+    destination: 'Hotel Skaftafell, Freysnes',
+    waypoints: ['Glacier Adventure, Hali', 'Jokulsarlon'],
+    wpSummary: '赫本 → Hali Base Camp（5–6h 冰川）→ 傑古沙龍（17:10 快艇）→ Hotel Skaftafell',
+    travelMode: '',
+    mapBtnLabel: '',
+    altOrigin: '',
+    altDestination: '',
+    altWaypoints: [],
+    altAvoid: '',
+    altMapLabel: '',
+    glacierNote: '🚤 遊船實查時長與抵達飯店確認（9/21 日落約 19:08）：傑古沙龍 Zodiac（icelagoon.is）為水上 75 分、含換裝與車接駁總耗時約 2 小時（須提前至少 10 分報到；2027/09/21 確切場次以官網日曆為準）。維持 17:10 場約 19:00–19:10 結束 → 開 45 分（56 km，日落後暮光／入夜）約 19:50–20:00 抵達 Hotel Skaftafell（館內晚餐供餐至 21:00，強烈建議預約 20:00 場；對面 Freysnes 加油站 20:00 打烊將來不及）。備案小冰河湖 Fjallsárlón 總時長約 75 分（水上 45 分＋步行 10 分）。霍夫草皮教堂列彈性順遊。',
+    presenterNote: '全趟最熱血的王牌日！僅今天提早 08:15 出發（車程短僅 116 km 把體力全留給冰川）。冰川團 5–6h（14+）不供餐，已於 D6 Nettó 備好行動糧；注意 17:10 傑古沙龍快艇總耗時約 2h，抵 Hotel Skaftafell 為 19:50–20:00，務必提早預訂館內 20:00 晚餐，隔日 D8 才能睡飽 09:00 出發零折返！',
+    preview: {
+      title: '瓦特納冰川垂降與傑古沙龍冰河湖',
+      caption: '8 人極小團深入藍冰世界體驗初階冰攀，傍晚乘 Zodiac 快艇穿梭浮冰',
+      imgUrl: 'https://commons.wikimedia.org/wiki/Special:FilePath/J%C3%B6kuls%C3%A1rl%C3%B3n_glacier_lagoon.jpg?width=640',
+      palette: ['#0284c7', '#0f172a'],
+      emoji: '🧊'
+    },
+    timeline: [
+      { time: '08:15', text: '赫本飯店早餐後出發（全趟僅本日與返程日提早出發）', query: '', highlight: false },
+      { time: '09:05', text: 'Glacier Adventure Hali Base Camp 報到換裝（基地提供免費咖啡）', query: 'Glacier Adventure, Hali', highlight: false },
+      { time: '09:30', text: 'Glacier Adventure《Summer Tour》5–6h 進階冰川健行（8 人極小團・冰上 3–4h・含冰隙垂降與雙冰斧初階冰攀；冰上吃 D6 自備行動糧）', query: 'Glacier Adventure, Hali', highlight: true },
+      { time: '15:45', text: '抵傑古沙龍冰河湖吃 Heimahumar 龍蝦捲／熱湯（17:00 打烊，建議 16:30 前點餐）＋鑽石沙灘拍照', query: 'Diamond Beach, Jokulsarlon', highlight: true },
+      { time: '16:40', text: '提早報到換裝 → 17:10–19:05 傑古沙龍 Zodiac 黃金時刻快艇（水上 75 分・含換裝接駁總約 2 小時；備案：小冰河湖 Fjallsárlón）', query: 'Jokulsarlon', highlight: true },
+      { time: '19:05', text: '往西開約 45 分（56 km，日落 19:08 後進入暮光／夜車慢行；Hofskirkja 視天色彈性略過）', query: 'Hofskirkja', highlight: false },
+      { time: '19:50', text: '約 19:50–20:00 抵達 Hotel Skaftafell 入住並享館內晚餐（供餐至 21:00，強烈建議預約 20:00 座位）', query: 'Hotel Skaftafell, Freysnes', highlight: false }
+    ],
+    breakfastText: 'D6 赫本飯店免費自助早餐（Milk Factory 07:00 開餐）',
+    breakfastQuery: '',
+    selfCookDinnerNote: '',
+    supermarket: { text: '行動糧已於 D6 Nettó Höfn 備齊；本日外食＋飯店含早', query: '' },
+    spring: '無（進階冰川探險後於飯店充分休養恢復腿力）',
+    rainBackup: '強風停航或停團 → 改訪 Skaftafell 遊客中心冰川地質展，或改小冰河湖較避風水域備案。'
+  },
+  {
+    day: 'D8',
+    date: '09/22 (三)',
+    region: 'sg',
+    regionLabel: '南岸與黃金圈',
+    title: '248 km 零折返南岸：黑沙灘 → 迪霍拉里 → 南岸三大瀑布 → Hvolsvöllur（連住 1）',
+    shortSpot: 'Hvolsvöllur（連住 1）',
+    km: 248,
+    driveTime: '3h25m',
+    steps: 9800,
+    stepsNote: '腿力緩和日 (9,800)',
+    stepsAlert: false,
+    kmWarning: '',
+    dinnerRule: '≤18:00 自煮共餐',
+    isSelfCook: true,
+    origin: 'Hotel Skaftafell, Freysnes',
+    destination: 'Hvolsvollur',
+    waypoints: ['Vik i Myrdal Church', 'Reynisfjara Beach', 'Dyrholaey', 'Skogafoss', 'Seljalandsfoss'],
+    wpSummary: 'Hotel Skaftafell → 維克紅頂教堂 → 黑沙灘 → 迪霍拉里 → 彩虹瀑布 → 水簾洞瀑布 → Hvolsvöllur',
+    travelMode: '',
+    mapBtnLabel: '',
+    altOrigin: 'Hotel Skaftafell, Freysnes',
+    altDestination: 'Hvolsvollur',
+    altWaypoints: ['Fjadrargljufur', 'Vik i Myrdal Church', 'Reynisfjara Beach', 'Dyrholaey', 'Skogafoss', 'Seljalandsfoss'],
+    altAvoid: '',
+    altMapLabel: '腿力夠彈性加碼：含羽毛峽谷路線 (254km / ~12,000步)',
+    glacierNote: '',
+    presenterNote: '刻意安排在 D7 冰川日（13.5k 步）與 D9 高地日（12k 步）之間的「腿力緩和日 (9,800 步)」！當日依 4 人體力彈性二擇一加碼：① 上午 09:50 羽毛峽谷 Fjaðrárgljúfur（4.7★・+45–60m／2,000–2,500 步・Parka 1,000 ISK）；或 ② 下午彩虹瀑布旁 Kvernufoss 秘境瀑布（4.8★・可走進水簾後・+45m／2,000 步・Parka）。若腿痠則維持主線 9,800 步早回木屋洗烘衣！',
+    preview: {
+      title: 'Reynisfjara 黑沙灘與南岸三大瀑布',
+      caption: '一路向西零折返串連黑沙灘與三大瀑布，視當日腿力彈性加碼羽毛峽谷或 Kvernufoss',
+      imgUrl: 'https://commons.wikimedia.org/wiki/Special:FilePath/Reynisfjara_Beach_Iceland.jpg?width=640',
+      palette: ['#334155', '#0f172a'],
+      emoji: '🌊'
+    },
+    timeline: [
+      { time: '09:00', text: 'Hotel Skaftafell 早餐後從容出發（免早起、一路向西零折返）', query: 'Hotel Skaftafell, Freysnes', highlight: false },
+      { time: '彈性①', text: '【腿力彈性二擇一】Fjaðrárgljúfur 羽毛峽谷（4.7★・+45–60m／+2,000–2,500 步・Parka 1,000 ISK；若選此點則省略 Kvernufoss）', query: 'Fjadrargljufur', highlight: false },
+      { time: '10:40', text: '維克山坡紅頂教堂（Víkurkirkja）眺望海蝕柱全景', query: 'Vik i Myrdal Church', highlight: false },
+      { time: '11:10', text: 'Reynisfjara 黑沙灘玄武岩柱（嚴守海浪安全燈號、背海不靠近浪線）', query: 'Reynisfjara Beach', highlight: true },
+      { time: '12:10', text: '維克鎮午餐 ＋ Krónan Vík 採買 D8–D9 連住兩晚與 D10 早餐食材', query: 'Kronan Vik', highlight: false },
+      { time: '13:30', text: '迪霍拉里海岬（Dyrhólaey）燈塔與無盡黑沙海岸線', query: 'Dyrholaey', highlight: false },
+      { time: '14:40', text: '彩虹瀑布 Skógafoss（建議平地仰拍不爬 527 階護膝；次選 Skógar 民俗館）', query: 'Skogafoss', highlight: true },
+      { time: '彈性②', text: '【腿力彈性二擇一】Kvernufoss 秘境峽谷瀑布（4.8★・就在民俗館後方可走進水簾後・+45m／+2,000 步・Parka 繳費）', query: 'Kvernufoss', highlight: false },
+      { time: '15:55', text: '水簾洞瀑布 Seljalandsfoss ＋ 隱藏洞穴瀑布 Gljúfrabúi（穿全套防水外套）', query: 'Seljalandsfoss', highlight: true },
+      { time: '17:35', text: '約 17:35–18:05 入住 Hvolsvöllur 郊區連住兩房獨棟共煮（首選附免費洗烘衣機清洗衣物）', query: 'Hvolsvollur', highlight: false }
+    ],
+    breakfastText: 'D7 冰川區飯店免費自助早餐（Hotel Skaftafell 07:00–10:00）',
+    breakfastQuery: '',
+    selfCookDinnerNote: 'Hvolsvöllur 連住兩房獨棟共煮（於 Krónan Vík 一次買齊兩晚食材，單人約 ISK 3,000–4,000）',
+    supermarket: { text: 'Krónan Vík（每日 09:00–21:00，一次買齊 D8–D9 連住食材）或 Krónan Hvolsvöllur（至 19:00）', query: 'Kronan Vik' },
+    spring: '無（連住首晚休養膝蓋＋首選房源善用免費洗烘衣機清洗前半趟衣物）',
+    rainBackup: '豪雨或黑沙灘紅燈浪警 → 放棄涉溪洞穴瀑布，轉往室內維克 Lava Show 熔岩秀或 Skógar 民俗館。'
+  },
+  {
+    day: 'D9',
+    date: '09/23 (四)',
+    region: 'sg',
+    regionLabel: '南岸與黃金圈',
+    title: '蘭德曼納勞卡彩色高地 Super Jeep 一日遊（免自駕・連住 2）',
+    shortSpot: 'Hvolsvöllur（連住 2）',
+    km: 0,
+    driveTime: '免自駕 (搭團車)',
+    steps: 12000,
+    stepsNote: '單日警戒 (12,000)',
+    stepsAlert: true,
+    kmWarning: '',
+    dinnerRule: '連住彈性（自煮/外食）',
+    isSelfCook: true,
+    origin: 'Midgard Base Camp, Hvolsvollur',
+    destination: 'Landmannalaugar',
+    waypoints: [],
+    wpSummary: 'Midgard Base Camp 集合 → 蘭德曼納勞卡高地（免自駕搭改裝車涉溪）',
+    travelMode: '',
+    mapBtnLabel: '🗺️ Super Jeep 高地團路線參考（非夏季查詢可能繞道）↗',
+    altOrigin: '',
+    altDestination: '',
+    altWaypoints: [],
+    altAvoid: '',
+    altMapLabel: '',
+    glacierNote: '',
+    presenterNote: '今天交給專業 Super Jeep 改裝車司機（Midgard 最新價 45,000 ISK/人，08:45 報到），駕駛群可徹底放空！9/23 逼近 F208 初雪封路季末，預訂時請書面確認「封路自動改全年營運 Þórsmörk（約 39,000–40,000 ISK）與差額退費規則」。今晚是 09/23 下弦月，正式進入 D8–D11 暗空極光黃金窗！',
+    preview: {
+      title: 'Landmannalaugar 蘭德曼納勞卡彩色高地',
+      caption: '搭乘專業改裝 Super Jeep 涉溪進入流紋岩彩色山脈，享天然野溪溫泉',
+      imgUrl: 'https://commons.wikimedia.org/wiki/Special:FilePath/Landmannalaugar_Iceland.jpg?width=640',
+      palette: ['#c2410c', '#0f172a'],
+      emoji: '🏔️'
+    },
+    timeline: [
+      { time: '08:45', text: 'Midgard Base Camp 報到（09:00 準時發車搭 Super Jeep 改裝車；自駕車停民宿免開）', query: 'Midgard Base Camp, Hvolsvollur', highlight: true },
+      { time: '全日', text: '蘭德曼納勞卡彩色流紋岩山脈（選 1–2h 精華步道守步數紅線＋視安排泡天然野溪溫泉）', query: 'Landmannalaugar', highlight: true },
+      { time: '17:45', text: '返回 Midgard 基地（若 D10 改住東側房源，請趁 19:00 前於 Krónan Hvolsvöllur 補買 D10 晚餐食材；住西側首選則免早買）', query: 'Kronan Hvolsvollur', highlight: false },
+      { time: '18:00', text: '返回 Hvolsvöllur 連住第 2 晚（簡易自煮，或就近於 Midgard 餐廳輕鬆外食）', query: 'Hvolsvollur', highlight: false }
+    ],
+    breakfastText: 'Hvolsvöllur 連住木屋自煮早餐',
+    breakfastQuery: '',
+    selfCookDinnerNote: '連住小屋簡易共煮（或逛完高地太累可直接選配 Midgard Base Camp 餐廳外食）',
+    supermarket: { text: '若 D10 住西側首選免採買（D10 傍晚於 Bónus Mosfellsbær 買最新鮮）；若 D10 改住東側，請於 19:00 前至 Krónan Hvolsvöllur 買齊 D10 食材', query: 'Kronan Hvolsvollur' },
+    spring: '高地行程視團方時間含天然野溪溫泉浸泡機會（務必隨身攜帶泳衣與快乾毛巾）',
+    rainBackup: '9 月下旬高地若初雪或溪水暴漲封路 → 啟動索斯莫克（Þórsmörk）Super Jeep 備案；全高地停團則改訪 Raufarhólshellir 熔岩隧道。'
+  },
+  {
+    day: 'D10',
+    date: '09/24 (五)',
+    region: 'sg',
+    regionLabel: '南岸與黃金圈',
+    title: '黃金圈逆人潮動線：古佛斯 → 12:15 番茄溫室 → 辛格韋德利 → 西側獨棟自煮',
+    shortSpot: '辛格韋德利西側',
+    km: 228,
+    driveTime: '3h18m',
+    steps: 10000,
+    stepsNote: '安全 (10,000)',
+    stepsAlert: false,
+    kmWarning: '',
+    dinnerRule: '≤18:00 自煮共餐',
+    isSelfCook: true,
+    origin: 'Hvolsvollur',
+    destination: 'Mosfellsdalur',
+    waypoints: ['Gullfoss Waterfall', 'Geysir', 'Fridheimar', 'Skalholt', 'Bruarfoss Parking', 'Thingvellir National Park'],
+    wpSummary: 'Hvolsvöllur → 古佛斯 → Geysir → 番茄溫室（12:15 午餐）→ 史卡霍特 → Brúarfoss → 辛格韋德利 → Mosfellsdalur',
+    travelMode: '',
+    mapBtnLabel: '',
+    altOrigin: 'Hvolsvollur',
+    altDestination: 'Mosfellsdalur',
+    altWaypoints: ['Skalholt', 'Gullfoss Waterfall', 'Geysir', 'Efstidalur II', 'Bruarfoss Parking', 'Thingvellir National Park'],
+    altAvoid: '',
+    altMapLabel: '零折返備案：12:25 改吃 Efstidalur II (207km / 3h03m)',
+    glacierNote: '',
+    presenterNote: '黃金圈順遊心法：早上搶在雷市大巴士團抵達前先拍古佛斯與間歇泉，12:15 準時吃超人氣 Friðheimar 番茄溫室（須提早 2–3 個月官網訂位；訂不到就切換「零折返備案」吃 Efstidalur II 農場漢堡，還少開 21 km）。傍晚入住辛格韋德利西側 Mosfellsdalur，隔天浮潛後一路向西直進雷市完全不回頭！',
+    preview: {
+      title: 'Gullfoss 黃金瀑布與辛格韋德利國家公園',
+      caption: '搶在團客前先看黃金瀑布、正午溫室番茄湯，傍晚入住西側獨棟最後一晚共煮',
+      imgUrl: 'https://commons.wikimedia.org/wiki/Special:FilePath/Gullfoss_waterfall_in_Iceland.jpg?width=640',
+      palette: ['#0d9488', '#0f172a'],
+      emoji: '🍅'
+    },
+    timeline: [
+      { time: '09:00', text: '連住木屋退房出發（住西側首選生鮮免早買，傍晚往西至 Bónus 採買最省）', query: '', highlight: false },
+      { time: '10:05', text: '古佛斯黃金瀑布 Gullfoss（搶在雷市一日團前先拍空景）', query: 'Gullfoss Waterfall', highlight: true },
+      { time: '11:00', text: 'Geysir 間歇泉地熱區（每 5–10 分噴發一次）', query: 'Geysir', highlight: true },
+      { time: '12:15', text: '黃金圈正午午餐：Friðheimar 番茄溫室（必提前 2–3 個月預約；無位改走零折返備案吃 Efstidalur II）', query: 'Fridheimar', highlight: true },
+      { time: '13:35', text: '史卡霍特大教堂 Skálholt（冰島歷史宗教中心）', query: 'Skalholt', highlight: false },
+      { time: '14:35', text: 'Brúarfoss 蒂芬妮藍秘境瀑布（新停車場平走 5–10 分輕鬆達）', query: 'Bruarfoss Parking', highlight: false },
+      { time: '15:45', text: '提前走完辛格韋德利歐美板塊裂谷與百年木教堂（避開團客、隔日浮潛完免折返）', query: 'Thingvellir National Park', highlight: true },
+      { time: '17:15', text: '沿 36 號往西約 20 分經過 Mosfellsdalur，續行 8 分至 Bónus Mosfellsbær 採買 → 18:00 返抵獨棟木屋自煮', query: 'Bonus Mosfellsbaer', highlight: false }
+    ],
+    breakfastText: 'Hvolsvöllur 連住木屋自煮早餐',
+    breakfastQuery: '',
+    selfCookDinnerNote: '辛格韋德利西側兩房獨棟「最後一晚共煮」（順便清光公用油鹽與剩餘食材；首選附免費洗烘衣機）',
+    supermarket: { text: 'Bónus Mosfellsbær（每日 09:00–21:00，36 號往西順路平價大超市；若改住東側請改於 D9 Krónan Hvolsvöllur 提前採買）', query: 'Bonus Mosfellsbaer' },
+    spring: '可升級 5.0★ Mosfellsbær 私人熱水池房，或下午黃金圈途經 Laugarvatn Fontana 地熱蒸氣室',
+    rainBackup: '大雨可彈性改訪室內 Raufarhólshellir 地底熔岩隧道。'
+  },
+  {
+    day: 'D11',
+    date: '09/25 (六)',
+    region: 'rk',
+    regionLabel: '雷市與機場',
+    title: 'DIVE.IS 10:00 Silfra 板塊浮潛 → 直進雷克雅維克（週末跳蚤市場＋市區漫遊）',
+    shortSpot: '雷克雅維克市區',
+    km: 86,
+    driveTime: '1h21m',
+    steps: 8500,
+    stepsNote: '輕鬆減壓 (8,500)',
+    stepsAlert: false,
+    kmWarning: '',
+    dinnerRule: '市區外食＋含早',
+    isSelfCook: false,
+    origin: 'Mosfellsdalur',
+    destination: 'Reykjavik Lights Hotel',
+    waypoints: ['Silfra Parking P5'],
+    wpSummary: 'Mosfellsdalur → Silfra P5（DIVE.IS 10:00 浮潛）→ 雷克雅維克飯店',
+    travelMode: '',
+    mapBtnLabel: '',
+    altOrigin: '',
+    altDestination: '',
+    altWaypoints: [],
+    altAvoid: '',
+    altMapLabel: '',
+    glacierNote: '',
+    presenterNote: '因為 D10 下午已走完辛格韋德利步道，今天 10:00 浮潛結束後 12:50 直接進雷市吃飯逛街超從容！務必確認全員浮潛資格（會游泳＋近視戴隱形眼鏡＋裡面穿保暖發熱衣與厚襪）。週六雷市餐廳與 Sky Lagoon 都很搶手，必提前預訂。',
+    preview: {
+      title: 'Silfra 歐美板塊浮潛與雷克雅維克大教堂',
+      caption: '潛入世界級百米能見度冰川裂縫，午後回歸首都逛週末限定跳蚤市場與大啖海鮮',
+      imgUrl: 'https://commons.wikimedia.org/wiki/Special:FilePath/Hallgr%C3%ADmskirkja_Reykjav%C3%ADk.jpg?width=640',
+      palette: ['#0891b2', '#0f172a'],
+      emoji: '🤿'
+    },
+    timeline: [
+      { time: '09:00', text: '準時出發（西側車程約 33 分）→ 09:35 抵 Silfra P5 停車並步行 5 分至 DIVE.IS 報到', query: 'Silfra Parking P5', highlight: false },
+      { time: '10:00', text: 'DIVE.IS Silfra 歐美板塊乾衣浮潛（10:00–12:45｜PADI 5 星・1:6 小團・獨家暖氣更衣車）', query: 'Silfra Parking P5', highlight: true },
+      { time: '12:50', text: '直接往西駛入雷克雅維克市區（無須再走國家公園步道）', query: '', highlight: false },
+      { time: '13:40', text: '雷市人氣午餐（Svarta Kaffið 麵包碗濃湯，避開正午免大排長龍）', query: 'Svarta Kaffid, Reykjavik', highlight: false },
+      { time: '14:40', text: '週末限定 Kolaportið 跳蚤市場（週六、日 11:00–17:00）＋飯店 Check-in 放行李', query: 'Kolaportid', highlight: true },
+      { time: '16:30', text: '市區漫步：Harpa 玻璃音樂廳、彩虹街、設計小店與哈爾格林姆大教堂', query: 'Hallgrimskirkja, Reykjavik', highlight: true },
+      { time: '18:45', text: '雷市慶功晚餐（Messinn 鐵鍋魚或 Old Iceland 羊排，週六晚間必提前 2–4 週訂位）', query: 'Messinn, Reykjavik', highlight: true }
+    ],
+    breakfastText: 'D10 西側獨棟木屋最後一頓自煮早餐',
+    breakfastQuery: '',
+    selfCookDinnerNote: '',
+    supermarket: { text: '市區外食日，無須採買生鮮（可於市區 Bónus 補買冰島鹽與巧克力伴手禮）', query: 'Bonus Laugavegur, Reykjavik' },
+    spring: '可選配 Sky Lagoon 大西洋無邊際海景溫泉（Saman Pass 約 13,990–14,990 ISK；⚠️ 秋季週六 21:30 清場，若確定要去須改為 16:30 先泡再吃 19:30 晚餐，接在 18:45 晚餐後會泡不完）',
+    rainBackup: '雷市行程多為室內景點（跳蚤市場、Harpa 音樂廳、大教堂與餐廳），完全不受風雨影響。'
+  },
+  {
+    day: 'D12',
+    date: '09/26 (日)',
+    region: 'rk',
+    regionLabel: '雷市與機場',
+    title: '珍珠樓 Perlan → 週日早午餐 → Costco 加油採買 → 41 號直奔 KEF 還車',
+    shortSpot: 'KEF 機場步行（已鎖定）',
+    km: 53,
+    driveTime: '51m',
+    steps: 7000,
+    stepsNote: '輕鬆',
+    stepsAlert: false,
+    kmWarning: '',
+    dinnerRule: '機場外食＋清晨早',
+    isSelfCook: false,
+    origin: 'Reykjavik Lights Hotel',
+    destination: 'Keflavik International Airport',
+    waypoints: ['Perlan', 'Costco Iceland'],
+    wpSummary: '雷市飯店 → Perlan 珍珠樓 → Costco Iceland → 41 號快車道 → KEF 還車',
+    travelMode: '',
+    mapBtnLabel: '',
+    altOrigin: '',
+    altDestination: '',
+    altWaypoints: [],
+    altAvoid: '',
+    altMapLabel: '',
+    glacierNote: '',
+    presenterNote: '完美收尾日：全程走 41 號雙線快車道直奔 KEF，完全避開雷克雅內斯半島南側火山警戒區。留意 Costco 距 KEF 約 42 km，加滿油後抵達前若掉格務必於機場旁 Orkan/N1 補滿最後一格留收據。16:30 於 Lotus 辦公室（Flugvellir 6–10）還車後搭免費接駁車 3 分返航廈，再步行 2–3 分（約 150m）入住 Aurora Hotel。',
+    preview: {
+      title: 'Perlan 珍珠樓與雷市週日早午餐',
+      caption: '室內冰洞與 360° 觀景台回味冰島全貌，16:30 準時還車入住航廈旁飯店',
+      imgUrl: 'https://commons.wikimedia.org/wiki/Special:FilePath/Perlan_Reykjavik.jpg?width=640',
+      palette: ['#6d28d9', '#0f172a'],
+      emoji: '🏛️'
+    },
+    timeline: [
+      { time: '09:00', text: '雷市飯店退房出發', query: '', highlight: false },
+      { time: '09:15', text: 'Perlan 珍珠樓（09:15–11:30｜室內冰洞、極光秀與 360° 觀景台；若改選 Inside the Volcano 為 08:00 場〔含接駁約 07:15–07:30 出發〕約 4–6h，將壓縮早午餐與 Costco）', query: 'Perlan', highlight: true },
+      { time: '11:45', text: '悠閒週日早午餐＋市區伴手禮最後補貨', query: 'Cafe Loki', highlight: false },
+      { time: '14:00', text: 'Costco Iceland 加滿油＋採買伴手禮（持台灣會員卡入場；距 KEF 42 km，抵機場前若掉格於機場旁 Orkan/N1 補滿最後一格留收據）', query: 'Costco Iceland', highlight: true },
+      { time: '15:00', text: '全程走 41 號快車道直奔 KEF 機場（避開半島南側、不去藍湖）', query: '', highlight: false },
+      { time: '16:30', text: 'Lotus（Flugvellir 6–10）準時還車 → 搭免費接駁車 3 分返航廈 → 步行 2–3 分（約 150m）入住 Aurora Hotel', query: 'Aurora Hotel at Reykjavik-Keflavik Airport Terminal', highlight: true }
+    ],
+    breakfastText: 'D11 雷市飯店免費早餐',
+    breakfastQuery: '',
+    selfCookDinnerNote: '',
+    supermarket: { text: 'Costco Iceland（週日 10:00–18:00，加油＋巧克力魚油伴手禮；熟食區平價熱狗披薩可外帶）', query: 'Costco Iceland' },
+    spring: '無（16:30 還車後整理行李秤重、打包退稅物品）',
+    rainBackup: '全程室內景點＋41 號主幹線快車道，不受風雨或火山警戒影響。'
+  },
+  {
+    day: 'D13',
+    date: '09/27 (一)',
+    region: 'rk',
+    regionLabel: '雷市與機場',
+    title: '清晨免費早餐 → 步行 2–3 分鐘進 KEF 航廈報到退稅返程',
+    shortSpot: 'KEF 返程抵台',
+    km: 0,
+    driveTime: '步行 2–3 分',
+    steps: 3000,
+    stepsNote: '輕鬆',
+    stepsAlert: false,
+    kmWarning: '',
+    dinnerRule: '機上餐食',
+    isSelfCook: false,
+    origin: 'Aurora Hotel at Reykjavik-Keflavik Airport Terminal',
+    destination: 'Keflavik International Airport',
+    waypoints: [],
+    wpSummary: 'Aurora Hotel 步行約 150m（2–3 分鐘）→ KEF 航廈',
+    travelMode: 'walking',
+    mapBtnLabel: '🚶 步行至 KEF 航廈地圖 ↗',
+    altOrigin: '',
+    altDestination: '',
+    altWaypoints: [],
+    altAvoid: '',
+    altMapLabel: '',
+    glacierNote: '',
+    presenterNote: '這就是為什麼 D12 直接鎖定 Aurora Hotel！清晨 07:50 班機免等接駁車、免摸黑還車，04:30 吃完飯店免費清晨早餐（限官網直訂或含早方案）後推行李步行 2–3 分鐘（約 150m）直達航廈辦理退稅與報到。提醒將須查驗之退稅商品放最上層方便查核。',
+    preview: {
+      title: 'KEF 凱夫拉維克國際機場返程',
+      caption: '步行 2–3 分鐘零交通變數直達航廈，帶著滿滿極光回憶返抵台灣',
+      imgUrl: 'https://commons.wikimedia.org/wiki/Special:FilePath/Keflavik_International_Airport.jpg?width=640',
+      palette: ['#334155', '#0f172a'],
+      emoji: '🛫'
+    },
+    timeline: [
+      { time: '04:30', text: 'Aurora Hotel 享用 04:00 起供應之清晨免費早餐（確認官網直訂或含早方案）', query: 'Aurora Hotel at Reykjavik-Keflavik Airport Terminal', highlight: false },
+      { time: '05:15', text: '步行 2–3 分鐘（約 150m）進 KEF 航廈辦理退稅、行李託運與安檢', query: 'Keflavik International Airport', highlight: true },
+      { time: '07:50', text: '班機起飛返程（經奧斯陸、杜拜，預計 09/28 16:15 返抵 TPE）', query: '', highlight: true }
+    ],
+    breakfastText: 'Aurora Hotel 04:00–04:30 清晨免費早餐（限官網直訂或含早方案）',
+    breakfastQuery: 'Aurora Hotel at Reykjavik-Keflavik Airport Terminal',
+    selfCookDinnerNote: '',
+    supermarket: { text: '無（航廈免稅店可補買最後伴手禮）', query: '' },
+    spring: '無',
+    rainBackup: '步行約 150m（2–3 分鐘）直達航廈，零交通變數。'
+  }
+];
+
+const BOAT_MODES = [
+  {
+    id: 'primary',
+    title: '主要行程：傑古沙龍 Glacier Lagoon (icelagoon.is)',
+    badge: '17:10 黃金時刻 Zodiac',
+    priceIsk: 17400,
+    detail: '官網確認水上 75 分、含換裝與車接駁總耗時約 2 小時（須提前至少 10 分報到；2027/09/21 確切場次以官網日曆為準）。17:10 出發約 19:00–19:10 結束，開 45 分抵 Hotel Skaftafell 約 19:50–20:00（日落 19:08 後末段微夜車，建議預訂飯店 20:00 晚餐）。',
+    mapQuery: 'Jokulsarlon',
+    timelineSummary: '16:40 提早報到 → 17:10–19:05 傑古沙龍 Zodiac 快艇（水上 75 分／總約 2h；約 19:50–20:00 抵 Hotel Skaftafell）',
+    waypointsOverride: ['Glacier Adventure, Hali', 'Jokulsarlon']
+  },
+  {
+    id: 'backup',
+    title: '備案選項：小冰河湖 Fjallsárlón (fjallsarlon.is)',
+    badge: '省錢備案・免費停車',
+    priceIsk: 11300,
+    detail: '貼近冰川牆人少清幽（總時長約 75 分〔水上 45 分〕＋停車場走至碼頭 10 分；確切場次以官網日曆為準）。⚠️ ① 選 16:30 場須 15:30 冰川結束直奔小冰河湖報到；② 選 17:30 場可先訪傑古沙龍吃龍蝦捲再往西 10 分搭船，惟日落 19:08 後回程入夜。',
+    mapQuery: 'Fjallsarlon',
+    timelineSummary: '備案：小冰河湖 Fjallsárlón Zodiac（總約 75 分＋步行 10 分；16:30 直奔／17:30 先訪傑古沙龍）',
+    waypointsOverride: ['Glacier Adventure, Hali', 'Jokulsarlon', 'Fjallsarlon']
+  }
+];
+
+const CORE_ACTIVITIES = [
+  {
+    id: 'act_horse',
+    name: 'D3 冰島馬騎乘體驗（Lýtingsstaðir 13:00 2h）',
+    desc: 'Skagafjörður 老牌牧場 lythorse.is 13:00–15:00 兩小時騎乘（4–10 月固定 09:30/13:00/16:00，須預約）',
+    priceIsk: 14000,
+    mapQuery: 'Lytingsstadir, Varmahlid',
+    prereq: '新手友善・業者提供頭盔與雨衣，請穿防滑鞋並留意體重上限（另 1h 團為 ISK 10,000／人）',
+    preview: {
+      title: 'Varmahlíð 冰島馬騎乘',
+      caption: '在冰島最著名的馬術之鄉體驗純種冰島馬獨特步態',
+      imgUrl: 'https://commons.wikimedia.org/wiki/Special:FilePath/Icelandic_Horse_in_Skagafj%C3%B6r%C3%B0ur.jpg?width=640',
+      palette: ['#1e40af', '#0f172a'],
+      emoji: '🐎'
+    }
+  },
+  {
+    id: 'act_whale',
+    name: 'D4 胡薩維克賞鯨船',
+    desc: '3 小時出海（Gentle Giants 13:15 約 13,290 ISK／North Sailing 13:00 約 14,490–15,990 ISK）',
+    priceIsk: 14500,
+    mapQuery: 'Husavik Harbour',
+    prereq: '⚠️ 須提前 30–40 分報到！建議登船前 30 分吃暈船藥；業者提供極厚防寒連身服',
+    preview: {
+      title: '胡薩維克出海賞鯨',
+      caption: '冰島賞鯨目擊率最高的北部港灣，近距離感受巨鯨躍水',
+      imgUrl: 'https://commons.wikimedia.org/wiki/Special:FilePath/Humpback_whale_H%C3%BAsav%C3%ADk.jpg?width=640',
+      palette: ['#0369a1', '#0f172a'],
+      emoji: '🐋'
+    }
+  },
+  {
+    id: 'act_highland',
+    name: 'D9 蘭德曼納勞卡 Super Jeep',
+    desc: 'Midgard 專業改裝車高地一日遊（08:45 報到・8–9h・含涉水與野溪溫泉機會）',
+    priceIsk: 45000,
+    mapQuery: 'Midgard Base Camp, Hvolsvollur',
+    prereq: '⚠️ 9/23 逼近 F208 封路季末，預訂時請書面確認「改走全年營運 Þórsmörk（約 39–40k ISK）與差額退費規則」',
+    preview: {
+      title: '蘭德曼納勞卡彩色高地',
+      caption: '改裝大腳車深入內陸高地，漫步火山流紋岩彩色山谷',
+      imgUrl: 'https://commons.wikimedia.org/wiki/Special:FilePath/Landmannalaugar_Iceland.jpg?width=640',
+      palette: ['#c2410c', '#0f172a'],
+      emoji: '🏔️'
+    }
+  },
+  {
+    id: 'act_silfra',
+    name: 'D11 DIVE.IS Silfra 板塊浮潛（10:00 場）',
+    desc: 'PADI 5 星・獨家暖氣更衣車・1:6 小團（官網自駕起價 15,999＋照片 3,000 ≈ 19,000 ISK，23,000 為保守緩衝）',
+    priceIsk: 23000,
+    mapQuery: 'Silfra Parking P5',
+    prereq: '⚠️ 硬門檻：身高 150–200 cm、體重 45–120 kg、年齡 12+（60+ 須醫師證明）、會游泳、無孕婦／心血管呼吸疾病；不可戴框架眼鏡須戴隱形眼鏡',
+    preview: {
+      title: 'Silfra 歐美板塊裂縫浮潛',
+      caption: '漂浮在北美與歐亞板塊之間，能見度超過百米的純淨冰川水',
+      imgUrl: 'https://commons.wikimedia.org/wiki/Special:FilePath/Silfra_fissure_Iceland.jpg?width=640',
+      palette: ['#0891b2', '#0f172a'],
+      emoji: '🤿'
+    }
+  },
+  {
+    id: 'act_perlan',
+    name: 'D12 Perlan 珍珠樓門票',
+    desc: '室內 100 公尺人工冰洞、極光星象秀與 360° 觀景台（線上預購 7,090 / 現場 7,490 ISK）',
+    priceIsk: 7300,
+    mapQuery: 'Perlan',
+    prereq: '每日 09:00–21:00 全室內輕鬆行程，約需 2 小時；勾選 D12 岩漿庫時可自動折抵取代',
+    preview: {
+      title: 'Perlan 珍珠樓自然奇觀館',
+      caption: '離境前一次回顧冰島冰川、火山與極光科普展覽',
+      imgUrl: 'https://commons.wikimedia.org/wiki/Special:FilePath/Perlan_Reykjavik.jpg?width=640',
+      palette: ['#6d28d9', '#0f172a'],
+      emoji: '🏛️'
+    }
+  }
+];
+
+const OPTIONAL_SPRINGS = [
+  {
+    id: 'spr_forest',
+    name: 'D3 Forest Lagoon',
+    desc: '距峽灣東岸住宿 5–10 分，無邊際峽灣夜泡（10:00–23:30/24:00；Warm 票不含毛巾，租毛巾 +1,400）',
+    priceIsk: 7490,
+    mapQuery: 'Forest Lagoon, Akureyri',
+    preview: {
+      title: 'Forest Lagoon 森林無邊際溫泉',
+      caption: '隱身於亞庫來利東岸白樺林中的高顏值無邊際海景湯池',
+      imgUrl: '',
+      palette: ['#047857', '#0f172a'],
+      emoji: '🌲'
+    }
+  },
+  {
+    id: 'spr_myvatn',
+    name: 'D4 米湖溫泉 Earth Lagoon',
+    desc: '原 Mývatn Nature Baths 全新改建更名（12:00–22:00；首選 Hlíð 距 5 分，毛巾另租 1,200）',
+    priceIsk: 7900,
+    mapQuery: 'Myvatn Nature Baths',
+    preview: {
+      title: '米湖溫泉 Earth Lagoon',
+      caption: '北部藍湖之稱，人潮遠少於藍湖且夜晚抬頭即可盼極光',
+      imgUrl: 'https://commons.wikimedia.org/wiki/Special:FilePath/Myvatn_Nature_Baths.jpg?width=640',
+      palette: ['#0284c7', '#0f172a'],
+      emoji: '♨️'
+    }
+  },
+  {
+    id: 'spr_vok',
+    name: 'D5 Vök Baths',
+    desc: '距埃伊爾斯塔濟鎮 5 分，冰島唯一湖中漂浮幾何無邊際溫水池（12:00–22:00，含草本茶）',
+    priceIsk: 7690,
+    mapQuery: 'Vok Baths, Egilsstadir',
+    preview: {
+      title: 'Vök Baths 湖中浮島溫泉',
+      caption: '漂浮在冰涼湖面上的絕美幾何溫泉池，附現泡草本茶',
+      imgUrl: '',
+      palette: ['#0f766e', '#0f172a'],
+      emoji: '💧'
+    }
+  },
+  {
+    id: 'spr_fontana',
+    name: 'D10 Laugarvatn Fontana',
+    desc: 'D10 下午黃金圈順遊（10:00–21:00，位於 Laugarvatn 湖畔；地熱黑麥麵包導覽另費 3,350 ISK）',
+    priceIsk: 5890,
+    mapQuery: 'Laugarvatn Fontana',
+    preview: {
+      title: 'Laugarvatn Fontana 湖畔地熱浴場',
+      caption: '建於天然地熱噴氣孔上的木造蒸氣室，可加訂地熱黑麥麵包導覽',
+      imgUrl: '',
+      palette: ['#0e7490', '#0f172a'],
+      emoji: '🍞'
+    }
+  },
+  {
+    id: 'spr_sky',
+    name: 'D11 Sky Lagoon（選配）',
+    desc: 'Saman Pass 含七步驟＋毛巾（約 13,990–14,990 ISK）｜⚠️ 秋季週六 21:30 清場，若確定要去須將 D11 改為 16:30 先泡再吃 19:30 晚餐，接在 18:45 晚餐後會泡不完',
+    priceIsk: 14490,
+    mapQuery: 'Sky Lagoon, Kopavogur',
+    preview: {
+      title: 'Sky Lagoon 大西洋無邊際海景溫泉',
+      caption: '雷克雅維克最夯海崖溫泉，坐擁 75 公尺無邊際海景與海景桑拿',
+      imgUrl: '',
+      palette: ['#1d4ed8', '#0f172a'],
+      emoji: '🌅'
+    }
+  }
+];
+
+const OPTIONAL_MUSEUMS = [
+  {
+    id: 'mus_glaumbaer',
+    name: 'D3 Glaumbær 草皮屋博物館',
+    desc: '北部百年傳統草皮農莊聚落（5/20–9/20 每日 10:00–18:00，與 Áshús 茶館同園區）',
+    priceIsk: 2200,
+    mapQuery: 'Glaumbaer Farm & Museum',
+    preview: {
+      title: 'Glaumbær 傳統草皮屋聚落',
+      caption: '保存完好的 18–19 世紀冰島傳統草皮農舍歷史園區',
+      imgUrl: 'https://commons.wikimedia.org/wiki/Special:FilePath/Glaumbaer_Iceland.jpg?width=640',
+      palette: ['#15803d', '#0f172a'],
+      emoji: '🏡'
+    }
+  },
+  {
+    id: 'mus_whale',
+    name: 'D4 胡薩維克鯨魚博物館',
+    desc: '真實藍鯨骨骼高評價室內展館（5–9 月每日 09:00–18:00，賞鯨停航時最佳雨備）',
+    priceIsk: 2650,
+    mapQuery: 'The Husavik Whale Museum',
+    preview: {
+      title: '胡薩維克鯨魚博物館',
+      caption: '展示完整巨型藍鯨骨骼與北大西洋鯨豚生態',
+      imgUrl: '',
+      palette: ['#1e3a8a', '#0f172a'],
+      emoji: '🦴'
+    }
+  },
+  {
+    id: 'mus_skogar',
+    name: 'D8 Skógar 民俗館',
+    desc: '彩虹瀑布旁，展示冰島百年生活史與草皮屋（每日 10:00–17:00，南岸最強雨天室內備案）',
+    priceIsk: 3000,
+    mapQuery: 'Skogar Museum',
+    preview: {
+      title: 'Skógar 冰島民俗博物館',
+      caption: '緊鄰彩虹瀑布的高評價室內展館與草皮建築群',
+      imgUrl: '',
+      palette: ['#3f6212', '#0f172a'],
+      emoji: '🏺'
+    }
+  },
+  {
+    id: 'mus_volcano',
+    name: 'D12 Inside the Volcano 岩漿庫',
+    desc: '搭乘升降機深入休眠火山內部（⚠️ 標準 08:00 場〔含接駁 07:15–07:30 出發〕約 4–6h，將壓縮早午餐並可自動取代珍珠樓）',
+    priceIsk: 53000,
+    mapQuery: 'Inside the Volcano',
+    preview: {
+      title: 'Inside the Volcano 火山岩漿庫探秘',
+      caption: '全球唯一可垂降深入 120 公尺休眠火山岩漿庫之獨家體驗',
+      imgUrl: '',
+      palette: ['#991b1b', '#0f172a'],
+      emoji: '🌋'
+    }
+  }
+];
+
+const WEATHER_BACKUPS = [
+  { day: 'D4 胡薩維克賞鯨', trigger: '海象不佳／強浪停航', action: '改逛室內胡薩維克鯨魚博物館，提早赴米湖入住並改泡米湖溫泉 Earth Lagoon。' },
+  { day: 'D5 Stuðlagil 峽谷', trigger: '豪雨泥濘或腿力逼近警戒', action: '改停西岸停車場平走 10 分鐘至高架觀景台（步數由 13,000 降至 8,500 步）。' },
+  { day: 'D6 939 Öxi 捷徑', trigger: '濃霧、強降雨或高處初雪', action: '果斷放棄 939 碎石山路，經 Reyðarfjörður 全程改走 1 號全柏油海線（避開 95 山路，351 km / +47 分）。' },
+  { day: 'D7 冰川／冰河湖', trigger: '風浪停航或船班售罄', action: '遊船啟動小冰河湖 Fjallsárlón 備案；若冰川團取消則改訪 Skaftafell 遊客中心地質展。' },
+  { day: 'D8 黑沙灘與瀑布', trigger: '豪雨或黑沙灘紅燈浪警', action: '放棄涉溪之 Gljúfrabúi，轉往室內維克 Lava Show 熔岩秀或 Skógar 民俗館。' },
+  { day: 'D9 蘭德曼納勞卡', trigger: '9 月下旬初雪／溪水暴漲封路', action: '啟動索斯莫克（Þórsmörk）Super Jeep 備案；若全高地停團則改訪 Raufarhólshellir 熔岩隧道。' },
+  { day: 'D12 雷市至機場段', trigger: '雷克雅內斯半島南側火山警戒', action: '全程避開 43 號公路與藍湖，由雷市與 Costco 全程走 41 號雙線快車道直奔 KEF 還車。' }
+];
+
+
+// ===== 2027 冰島 13 天企劃書：住宿表決板與美食指南單一資料源（SSOT）=====
+// 由 lodging-food-ux 依 CONTRACT 第一節之 2 產出
+
+const LODGING_DATA = [
+  {
+    key: 'D1',
+    dayKeys: ['D1'],
+    label: 'D1｜09/15 (三) Borgarnes（採買快餐最順路＋24h 櫃檯）',
+    type: '外食含早・2 間雙人房（附 Airbnb 備案）',
+    isSelfCook: false,
+    nights: 1,
+    locked: false,
+    options: [
+      {
+        name: '★ Hótel Vesturland（首選・官網贈早＋Spa）',
+        cleanName: 'Hótel Vesturland',
+        badge: '官網直訂贈早＋Spa・24h櫃檯',
+        config: '2 間雙人房｜Borgarbraut 59｜距 Bónus 與 Grillhúsið 僅 2 分鐘',
+        priceIsk: 18500,
+        note: '★ 官網直訂免費送 07:00–10:00 自助早＋館內 Spa（桑拿／熱水池）；24h 櫃檯抗轉機延誤，且 D1 為滿月故選鎮中心快吃早休最順！',
+        mapQuery: 'Hotel Vesturland, Borgarnes',
+        links: [
+          { label: '🌐 官網', url: 'https://www.hotelvesturland.is/' },
+          { label: '🔗 Booking', url: 'https://www.booking.com/hotel/is/b59.is.html' }
+        ],
+        specs: {
+          beds: '2 間雙人房',
+          bedsWarn: false,
+          baths: '2 獨立衛浴',
+          bathsWarn: false,
+          breakfast: '官網直訂免費早',
+          breakfastWarn: false,
+          hotTub: '官網贈館內 Spa',
+          laundry: '',
+          nextDrive: '距 Bónus 2m／瀑布 45m',
+          bookingTip: '務必由官網直訂・24h 櫃檯'
+        },
+        isSelfCookOverride: null,
+        side: null,
+        impactWarning: '',
+        nextDayImpact: '',
+        preview: {
+          title: 'Hótel Vesturland（Borgarnes 鎮中心）',
+          caption: '距離 Bónus 與隔壁 Grillhúsið 僅 2 分鐘，24h 櫃檯、官網直訂贈免費早餐與館內 Spa，D1 晚抵首選！',
+          imgUrl: '',
+          palette: ['#0369a1', '#0f172a'],
+          emoji: '♨️'
+        }
+      },
+      {
+        name: 'Hotel Hamar（郊區景觀備案）',
+        cleanName: 'Hotel Hamar',
+        badge: 'Booking 9.2・郊區高爾夫',
+        config: '2 間雙人房｜距鎮北 5.9 km｜戶外熱水池＋Hamarinn 餐廳',
+        priceIsk: 19000,
+        note: '距鎮北 5.9 km（約 7–8 分車程）低光害郊區度假感、戶外熱水池景觀佳；訂房確認選含早方案（另購約 ISK 3,700/人）',
+        mapQuery: 'Hotel Hamar, Borgarnes',
+        links: [
+          { label: '🌐 官網', url: 'https://www.hotelhamar.is/' },
+          { label: '🔗 Booking', url: 'https://www.booking.com/hotel/is/hamar.html' }
+        ],
+        specs: {
+          beds: '2 間雙人房',
+          bedsWarn: false,
+          baths: '2 獨立衛浴',
+          bathsWarn: false,
+          breakfast: '確認選含早方案',
+          breakfastWarn: false,
+          hotTub: '戶外景觀熱水池',
+          laundry: '',
+          nextDrive: '距鎮北 8m／瀑布 45m',
+          bookingTip: '適合直接吃館內 Hamarinn 晚餐'
+        },
+        isSelfCookOverride: null,
+        side: null,
+        impactWarning: '⚠️ 距 Bónus／Grillhúsið 約 7–8 分鐘車程，適合直接於館內 Hamarinn Restaurant 用餐。',
+        nextDayImpact: '',
+        preview: {
+          title: 'Hotel Hamar（Borgarnes 郊區）',
+          caption: '距鎮北 5.9 km 高爾夫郊區飯店，擁有戶外峽灣景觀熱水池與口碑極佳之館內餐廳。',
+          imgUrl: '',
+          palette: ['#0f766e', '#0f172a'],
+          emoji: '🏨'
+        }
+      },
+      {
+        name: 'Fosshotel Reykholt',
+        cleanName: 'Fosshotel Reykholt',
+        badge: '近熔岩瀑布',
+        config: '2 間雙人房｜選含早餐方案',
+        priceIsk: 19500,
+        note: '更近隔日 Hraunfossar 熔岩瀑布，鄉間極光視野佳',
+        mapQuery: 'Fosshotel Reykholt',
+        links: [
+          { label: '🌐 官網', url: 'https://www.islandshotel.is/hotels-in-iceland/fosshotel-reykholt/' },
+          { label: '🔗 Booking', url: 'https://www.booking.com/hotel/is/fosshotelreykholt.html' }
+        ],
+        specs: {
+          beds: '2 間雙人房',
+          bedsWarn: false,
+          baths: '2 獨立衛浴',
+          bathsWarn: false,
+          breakfast: '選含早餐方案',
+          breakfastWarn: false,
+          hotTub: '付費熱水池 Spa',
+          laundry: '',
+          nextDrive: '距熔岩瀑布 20m',
+          bookingTip: 'D1 多開 25m 換隔日更近'
+        },
+        isSelfCookOverride: null,
+        side: null,
+        impactWarning: '⚠️ 距 Bónus Borgarnes 往東多開約 25 分鐘，D1 約 19:40 才抵達入住，建議提前預約飯店晚餐。',
+        nextDayImpact: '✨ 距 D2 首站 Hraunfossar 熔岩瀑布僅 20 分鐘，早晨行程更從容。',
+        preview: {
+          title: 'Fosshotel Reykholt',
+          caption: '位於歷史小鎮 Reykholt，低光害鄉間環境且距離 D2 首站熔岩瀑布僅 20 分鐘。',
+          imgUrl: '',
+          palette: ['#1d4ed8', '#0f172a'],
+          emoji: '🏔️'
+        }
+      },
+      {
+        name: 'Thursstadir 海景兩房小屋（Airbnb）',
+        cleanName: 'Thursstadir 海景兩房小屋',
+        badge: 'Airbnb 4.91★・省預算',
+        config: '2 房（各 1 雙人床・無上下舖）｜完整廚房｜1,136 則好評',
+        priceIsk: 10300,
+        note: '實測 09/15 單晚 4 人含稅 US$335（早鳥折 $45）｜海濱低光害、須自備早晚餐',
+        mapQuery: 'Borgarnes',
+        links: [
+          { label: '🔗 Airbnb', url: 'https://www.airbnb.com/rooms/16997937?adults=4&check_in=2027-09-15&check_out=2027-09-16' }
+        ],
+        specs: {
+          beds: '2 房 2 雙人床',
+          bedsWarn: false,
+          baths: '共用 1 衛浴',
+          bathsWarn: true,
+          breakfast: '無早餐（須自煮）',
+          breakfastWarn: true,
+          hotTub: '',
+          laundry: '',
+          nextDrive: '距熔岩瀑布 50m',
+          bookingTip: '早鳥折 $45・全趟最省改法'
+        },
+        isSelfCookOverride: true,
+        side: null,
+        impactWarning: '⚠️ 本晚改為自煮夜（全趟變為 7 晚自煮＋5 晚外食）：請在 Bónus Borgarnes 20:00 打烊前一次買齊 D1 晚餐＋D2 早餐＋D2 晚餐食材，長途飛抵後開煮會較晚休息。',
+        nextDayImpact: '⚠️ 無飯店免費自助早餐：D2 早上須自行準備簡易早餐，留意 09:00 準時出發。',
+        preview: {
+          title: 'Thursstadir 海景兩房小屋',
+          caption: '1,136 則 4.91★ 好評海濱獨立兩房小屋，單晚省超過 NT$2,200／人，但須自備早晚餐。',
+          imgUrl: '',
+          palette: ['#047857', '#0f172a'],
+          emoji: '🏡'
+        }
+      }
+    ]
+  },
+  {
+    key: 'D2',
+    dayKeys: ['D2'],
+    label: 'D2｜09/16 (四) ★ 教堂山山腳（口袋名單＋Airbnb 備案）',
+    type: '自煮・單戶 2 房優先',
+    isSelfCook: true,
+    nights: 1,
+    locked: false,
+    options: [
+      {
+        name: '★ Hálsaból Sumarhús（首選・已預訂）',
+        cleanName: 'Hálsaból Sumarhús',
+        badge: '已預訂・2 房獨棟＋熱水池',
+        config: '完整廚房＋私人熱水池｜兩間獨立臥室（各含雙人床）',
+        priceIsk: 13914,
+        bookedInfo: {
+          totalTwd: 14526,
+          cancelDeadline: '2027/09/02 15:00'
+        },
+        note: '教堂山山腳口袋名單首選，四人同屋共煮＋私人熱水池賞極光；4 人實付 NT$14,526（約 NT$3,632／人）',
+        mapQuery: 'Halsabol Sumarhus, Grundarfjordur',
+        links: [
+          { label: '🔗 Airbnb #1', url: 'https://www.airbnb.com/rooms/918220488777047035' },
+          { label: '🔗 Airbnb #2', url: 'https://www.airbnb.com/rooms/918235227942729147' },
+          { label: '🔗 Booking', url: 'https://www.booking.com/hotel/is/halsabol-sumarhus-grundarfjordur20.zh-tw.html' },
+          { label: '🌐 官網', url: 'https://www.halsabol.is/' }
+        ],
+        specs: {
+          beds: '2 獨立雙人房',
+          bedsWarn: false,
+          baths: '獨棟 1 衛浴',
+          bathsWarn: true,
+          breakfast: '完整廚房自煮',
+          breakfastWarn: false,
+          hotTub: '私人熱水池',
+          laundry: '',
+          nextDrive: '教堂山腳・極光首選',
+          bookingTip: '已預訂・9/2 15:00 前免費取消'
+        },
+        isSelfCookOverride: null,
+        side: null,
+        impactWarning: '',
+        nextDayImpact: '',
+        preview: {
+          title: 'Hálsaból Sumarhús（教堂山山腳）',
+          caption: '推門即望教堂山極光夜空，兩間獨立雙人房＋私人戶外熱水池，是全趟人氣最高獨棟。',
+          imgUrl: '',
+          palette: ['#0e7490', '#0f172a'],
+          emoji: '🌌'
+        }
+      },
+      {
+        name: 'Berg Horse Farm Apartment（Airbnb）',
+        cleanName: 'Berg Horse Farm Apartment',
+        badge: 'Airbnb 4.83★・低光害',
+        config: '3 房（1 雙人＋多單人床）｜完整廚房＋洗碗機｜774 則好評',
+        priceIsk: 12500,
+        note: '實測 09/16 單晚 4 人含稅 US$407｜鎮西 7 km 牧場零光害、距教堂山 4–5 分',
+        mapQuery: 'Grundarfjordur',
+        links: [
+          { label: '🔗 Airbnb', url: 'https://www.airbnb.com/rooms/31442358?adults=4&check_in=2027-09-16&check_out=2027-09-17' }
+        ],
+        specs: {
+          beds: '3 房(1雙+多單床)',
+          bedsWarn: true,
+          baths: '共用 1 衛浴',
+          bathsWarn: true,
+          breakfast: '廚房＋洗碗機',
+          breakfastWarn: false,
+          hotTub: '',
+          laundry: '',
+          nextDrive: '距教堂山 5m',
+          bookingTip: '牧場零光害・高 CP 省錢'
+        },
+        isSelfCookOverride: null,
+        side: null,
+        impactWarning: '⚠️ 無私人熱水池，且僅 1 間為雙人床房（另一對須睡單人床併床）；雨天備案無法改泡屋內熱水池。',
+        nextDayImpact: '',
+        preview: {
+          title: 'Berg Horse Farm Apartment',
+          caption: '教堂山鎮西 7 km 的馬場零光害公寓，附洗碗機與 3 房空間，單晚省近 NT$1,450／人。',
+          imgUrl: '',
+          palette: ['#065f46', '#0f172a'],
+          emoji: '🐎'
+        }
+      },
+      {
+        name: 'Grundargata 49（Airbnb・1 樓）',
+        cleanName: 'Grundargata 49',
+        badge: 'Airbnb 4.88★・高 CP',
+        config: '2 房（1 雙人＋2 單人）｜完整廚房｜1 樓免扛行李',
+        priceIsk: 8200,
+        note: '實測 09/16 單晚 4 人含稅 US$267（336 則）｜鎮上機能佳但光害略高',
+        mapQuery: 'Grundarfjordur',
+        links: [
+          { label: '🔗 Airbnb', url: 'https://www.airbnb.com/rooms/17301152?adults=4&check_in=2027-09-16&check_out=2027-09-17' }
+        ],
+        specs: {
+          beds: '2 房(1雙+2單床)',
+          bedsWarn: true,
+          baths: '共用 1 衛浴',
+          bathsWarn: true,
+          breakfast: '完整廚房自煮',
+          breakfastWarn: false,
+          hotTub: '',
+          laundry: '',
+          nextDrive: '鎮上 1 樓免扛箱',
+          bookingTip: '全晚最省・鎮上微光害'
+        },
+        isSelfCookOverride: null,
+        side: null,
+        impactWarning: '⚠️ 位於鎮上（無私人熱水池、光害略高），且其中 1 房為 2 張單人床；夜晚追極光建議開車 5 分至教堂山腳。',
+        nextDayImpact: '✨ 1 樓平面進出免扛大行李，D3 長途推進早晨裝車最省力。',
+        preview: {
+          title: 'Grundargata 49（鎮上 1 樓）',
+          caption: 'Grundarfjörður 鎮上高評價 1 樓兩房，單晚省超過 NT$2,550／人，機能佳免扛行李。',
+          imgUrl: '',
+          palette: ['#1e3a8a', '#0f172a'],
+          emoji: '🏠'
+        }
+      },
+      {
+        name: 'Grýlusteinn 等 3 棟單房木屋訂 2 間',
+        cleanName: 'Grýlusteinn 雙單房木屋',
+        badge: '價差備案・雙衛浴',
+        config: '2 間獨立 1 房木屋｜享雙衛浴',
+        priceIsk: 17500,
+        note: '滿房或顯著價差備案（開放式 28.5m² 單間木屋共 3 棟，各 1 Queen 床＋獨立衛浴；開賣前核雙棟單晚空房）',
+        mapQuery: 'Grylusteinn, Grundarfjordur',
+        links: [
+          { label: '🔗 Airbnb #1', url: 'https://www.airbnb.com/rooms/1216003996068713899' },
+          { label: '🔗 Airbnb #2', url: 'https://www.airbnb.com.tw/rooms/17618299' }
+        ],
+        specs: {
+          beds: '2 棟各 1 雙人床',
+          bedsWarn: false,
+          baths: '2 獨立衛浴',
+          bathsWarn: false,
+          breakfast: '各附簡易廚房',
+          breakfastWarn: false,
+          hotTub: '',
+          laundry: '',
+          nextDrive: '教堂山郊區',
+          bookingTip: '須同時訂 2 棟・無共煮大廳'
+        },
+        isSelfCookOverride: null,
+        side: null,
+        impactWarning: '⚠️ 為兩棟分開的 1 房木屋（無私人熱水池），享雙衛浴高隱私，但四人共煮聚餐空間較精簡。',
+        nextDayImpact: '',
+        preview: {
+          title: 'Grýlusteinn 單房木屋 × 2 棟',
+          caption: '同房東旗下獨立 1 房景觀木屋，各自擁有雙人床與獨立衛浴，適合重視隱私備案。',
+          imgUrl: '',
+          palette: ['#334155', '#0f172a'],
+          emoji: '🪵'
+        }
+      }
+    ]
+  },
+  {
+    key: 'D3',
+    dayKeys: ['D3'],
+    label: 'D3｜09/17 (五) ★ 亞庫來利峽灣東岸郊區（已預訂首選＋單晚候選）',
+    type: '自煮・皆單戶 2 房以上',
+    isSelfCook: true,
+    nights: 1,
+    locked: false,
+    options: [
+      {
+        name: '★ Apartment in the country - great view! Apt. B（首選・已預訂）',
+        cleanName: 'Apartment in the country Apt. B',
+        badge: '已預訂・東岸免隧道＋洗衣',
+        config: 'Sunnuhlíð 農莊（Svalbarðseyri）｜2 房 1 衛｜完整廚房＋洗衣機',
+        priceIsk: 11138,
+        bookedInfo: {
+          totalTwd: 11628,
+          cancelDeadline: '2027/09/16 14:00'
+        },
+        note: '峽灣東岸農莊俯瞰亞庫來利與峽灣夜景、免過收費隧道；4 人實付 NT$11,628（約 NT$2,907／人；⚠️ 分享連結日期參數帶 09/16，請確認訂單入住日為 09/17–09/18）',
+        mapQuery: 'Sunnuhlid, Svalbardseyri, Akureyri',
+        links: [
+          { label: '🔗 Airbnb', url: 'https://www.airbnb.com.tw/rooms/16880826?check_in=2027-09-16&check_out=2027-09-17&adults=4&s=67&unique_share_id=6ee068bf-4f09-48db-a079-404ca93e7455' }
+        ],
+        specs: {
+          beds: '2 獨立臥室',
+          bedsWarn: false,
+          baths: '獨戶 1 衛浴',
+          bathsWarn: true,
+          breakfast: '完整現代廚房',
+          breakfastWarn: false,
+          hotTub: '',
+          laundry: '附洗衣機',
+          nextDrive: '東岸免隧道・距市區 12km',
+          bookingTip: '已預訂・9/16 14:00 前免費取消'
+        },
+        isSelfCookOverride: null,
+        side: null,
+        impactWarning: '',
+        nextDayImpact: '',
+        preview: {
+          title: 'Apartment in the country - great view! Apt. B',
+          caption: '已預訂！位於亞庫來利東岸 Sunnuhlíð 農莊，2 房＋完整廚房＋洗衣機，免過隧道且坐擁絕佳峽灣視野。',
+          imgUrl: '',
+          palette: ['#0284c7', '#0f172a'],
+          emoji: '🌊'
+        }
+      },
+      {
+        name: 'LL Properties（Vaðlaheiði 東岸景觀獨棟）',
+        cleanName: 'LL Properties',
+        badge: 'Booking 單晚・東岸免隧道',
+        config: '峽灣東岸山坡現代木屋｜2–3 房獨立廚房｜距 Forest Lagoon 5–7m',
+        priceIsk: 16000,
+        note: '峽灣東岸免隧道低光害、支援 1 晚預訂；各戶獨立管理，2027/09 開賣時確認指定戶別雙人床與洗衣設備',
+        mapQuery: 'Vadlaheidi, Akureyri',
+        links: [
+          { label: '🔗 Booking', url: 'https://www.booking.com/searchresults.html?ss=LL+Properties+Akureyri' }
+        ],
+        specs: {
+          beds: '2–3 房（開賣核床型）',
+          bedsWarn: false,
+          baths: '獨棟 1 衛浴',
+          bathsWarn: true,
+          breakfast: '完整廚房自煮',
+          breakfastWarn: false,
+          hotTub: '部分戶附熱水池',
+          laundry: '部分戶附洗衣',
+          nextDrive: '東岸免隧道・距溫泉 5–7m',
+          bookingTip: '支援 1 晚・取代 2 晚起訂之 Viking'
+        },
+        isSelfCookOverride: null,
+        side: null,
+        impactWarning: '',
+        nextDayImpact: '',
+        preview: {
+          title: 'LL Properties（Vaðlaheiði 東岸山坡）',
+          caption: '峽灣東岸低光害現代景觀獨棟，免過收費隧道且距 Forest Lagoon 僅 5–7 分鐘。',
+          imgUrl: '',
+          palette: ['#0f766e', '#0f172a'],
+          emoji: '🏔️'
+        }
+      },
+      {
+        name: 'Aurora Fagravik（海畔獨棟・私人熱水池）',
+        cleanName: 'Aurora Fagravik',
+        badge: '2 房海畔＋私人熱水池',
+        config: 'Booking 8.8｜無上下舖｜私人地熱熱水池｜支援 1 晚',
+        priceIsk: 15500,
+        note: '距鎮北 4–7 km 開闊海畔視野、實查確認附私人地熱熱水池；官網直訂遠比 Airbnb（US$666）划算',
+        mapQuery: 'Fagravik, Akureyri',
+        links: [
+          { label: '🌐 官網', url: 'https://www.fagravik.is/' },
+          { label: '🔗 Booking', url: 'https://www.booking.com/hotel/is/vacation-home-fagravik.html' },
+          { label: '🔗 Airbnb', url: 'https://www.airbnb.com/rooms/12582702?adults=4&check_in=2027-09-17&check_out=2027-09-18' }
+        ],
+        specs: {
+          beds: '2 房無上下舖',
+          bedsWarn: false,
+          baths: '獨棟 1 衛浴',
+          bathsWarn: true,
+          breakfast: '完整廚房自煮',
+          breakfastWarn: false,
+          hotTub: '私人地熱熱水池',
+          laundry: '',
+          nextDrive: '西岸北郊 7km・免隧道',
+          bookingTip: '官網直訂省近半・支援 1 晚'
+        },
+        isSelfCookOverride: null,
+        side: null,
+        impactWarning: '⚠️ 位於峽灣西岸北郊（非東岸），晚上若要去 Forest Lagoon 須開車約 15 分鐘（但木屋自帶私人地熱熱水池！）；另未附洗衣機。',
+        nextDayImpact: '',
+        preview: {
+          title: 'Aurora Fagravik（海畔獨棟＋熱水池）',
+          caption: '亞庫來利北郊開闊海畔兩房獨棟木屋，自帶私人地熱熱水池與絕佳極光視野。',
+          imgUrl: '',
+          palette: ['#0369a1', '#0f172a'],
+          emoji: '✨'
+        }
+      },
+      {
+        name: 'Þòrsmörk farm（Airbnb・東岸免隧道）',
+        cleanName: 'Þòrsmörk farm',
+        badge: 'Airbnb 4.75★・超值',
+        config: '2 房（雙人／雙單併床・無上下舖）｜完整廚房｜225 則好評',
+        priceIsk: 8500,
+        note: '實測 09/17 單晚 4 人含稅 US$277｜Svalbarðseyri 農莊低光害免隧道（2027 開賣請人工確認單晚規則）',
+        mapQuery: 'Svalbardseyri, Akureyri',
+        links: [
+          { label: '🔗 Airbnb', url: 'https://www.airbnb.com/rooms/634813048425399746?adults=4&check_in=2027-09-17&check_out=2027-09-18' }
+        ],
+        specs: {
+          beds: '2 房(雙人/雙單併)',
+          bedsWarn: false,
+          baths: '共用 1 衛浴',
+          bathsWarn: true,
+          breakfast: '完整廚房自煮',
+          breakfastWarn: false,
+          hotTub: '',
+          laundry: '',
+          nextDrive: '東岸農莊免隧道',
+          bookingTip: 'Airbnb 超值・開賣核單晚'
+        },
+        isSelfCookOverride: null,
+        side: null,
+        impactWarning: '⚠️ 本房源未標示洗衣機，前半趟第一次洗衣將改安排於 D4 Geitafell 或 D8 連住夜。',
+        nextDayImpact: '✨ 位於峽灣東岸北側，D4 若改走 83/84 號免隧道往眾神瀑布特別順路。',
+        preview: {
+          title: 'Þòrsmörk farm（峽灣東岸農莊）',
+          caption: 'Svalbarðseyri 低光害寧靜農莊，免過隧道且價格實惠，高 CP 備案。',
+          imgUrl: '',
+          palette: ['#15803d', '#0f172a'],
+          emoji: '🌾'
+        }
+      },
+      {
+        name: 'Countryside Retreat（Airbnb・熱水池＋洗衣）',
+        cleanName: 'Countryside Retreat',
+        badge: 'Airbnb 4.75★・熱水池＋洗衣',
+        config: '標 3 房｜私人山景熱水池＋洗烘衣機｜83 號公路免隧道',
+        priceIsk: 9500,
+        note: '實測單晚 4 人含稅 US$310｜⚠️ 預訂前請向房東確認兩對伴侶獨立分房床型與 2027 單晚門檻',
+        mapQuery: 'Svalbardsstrond, Akureyri',
+        links: [
+          { label: '🔗 Airbnb', url: 'https://www.airbnb.com/rooms/1130922526255058018?adults=4&check_in=2027-09-17&check_out=2027-09-18' }
+        ],
+        specs: {
+          beds: '標3房(須確認分房)',
+          bedsWarn: true,
+          baths: '共用 1 衛浴',
+          bathsWarn: true,
+          breakfast: '完整廚房自煮',
+          breakfastWarn: false,
+          hotTub: '私人山景熱水池',
+          laundry: '免費洗烘衣機',
+          nextDrive: '83 號免隧道',
+          bookingTip: '私訊確認分房與單晚門檻'
+        },
+        isSelfCookOverride: null,
+        side: null,
+        impactWarning: '⚠️ 下訂前務必私訊 Airbnb 房東確認兩對伴侶皆有各自獨立關門的雙人臥室與 2027/09 單晚規則。',
+        nextDayImpact: '',
+        preview: {
+          title: 'Countryside Retreat（熱水池＋洗烘衣）',
+          caption: '83 號公路旁山景獨棟，同時具備私人熱水池與洗烘衣機，高 CP 備案。',
+          imgUrl: '',
+          palette: ['#0f766e', '#0f172a'],
+          emoji: '♨️'
+        }
+      },
+      {
+        name: 'Sæluhús Apartments & Houses',
+        cleanName: 'Sæluhús Houses',
+        badge: '3 房獨棟＋私人熱水池',
+        config: '鎮南近植物園低光害區｜3 房完整廚房＋私人熱水池｜多數支援 1 晚',
+        priceIsk: 16500,
+        note: '空間寬敞無分房疑慮、附私人熱水池，多數檔期支援 1 晚；作為東岸全滿時之高質感備案',
+        mapQuery: 'Saeluhus Apartments & Houses, Akureyri',
+        links: [
+          { label: '🌐 官網', url: 'https://saeluhus.is/' }
+        ],
+        specs: {
+          beds: '3 獨立臥室',
+          bedsWarn: false,
+          baths: '獨棟 1 衛浴',
+          bathsWarn: true,
+          breakfast: '完整廚房自煮',
+          breakfastWarn: false,
+          hotTub: '私人熱水池',
+          laundry: '',
+          nextDrive: '鎮南近植物園・10m 至溫泉',
+          bookingTip: '3 房寬敞・支援單晚'
+        },
+        isSelfCookOverride: null,
+        side: null,
+        impactWarning: '⚠️ 位於亞庫來利鎮南坡（非峽灣東岸），未附洗衣機；但 3 房獨棟空間大且自帶私人熱水池。',
+        nextDayImpact: '',
+        preview: {
+          title: 'Sæluhús Apartments & Houses',
+          caption: '鎮南坡安靜木屋聚落，3 房空間寬敞並附私人戶外熱水池。',
+          imgUrl: '',
+          palette: ['#1d4ed8', '#0f172a'],
+          emoji: '🏡'
+        }
+      }
+    ]
+  },
+  {
+    key: 'D4',
+    dayKeys: ['D4'],
+    label: 'D4｜09/18 (六) 米湖郊區（極光神點）',
+    type: '自煮・皆單戶 2 房以上',
+    isSelfCook: true,
+    nights: 1,
+    locked: false,
+    options: [
+      {
+        name: '★ Hlíð Cottages（首選）',
+        cleanName: 'Hlíð Cottages',
+        badge: '50 m² 2 房獨棟',
+        config: 'Booking 9.4｜廚房＋洗碗機｜熔岩原零光害',
+        priceIsk: 17500,
+        note: '⚠️ 建議官網或 Booking（含床單），勿用 Airbnb（另加床單 €20/人）',
+        mapQuery: 'Hlid Cottages, Myvatn',
+        links: [
+          { label: '🌐 官網', url: 'https://www.myvatnaccommodation.is/' },
+          { label: '🔗 Booking', url: 'https://www.booking.com/hotel/is/hlid-cottages.html' },
+          { label: '🔗 Airbnb', url: 'https://www.airbnb.com.tw/rooms/43185746?adults=4&check_in=2027-09-18&check_out=2027-09-19' }
+        ],
+        specs: {
+          beds: '2 房(1雙140cm+2單)',
+          bedsWarn: true,
+          baths: '獨棟 1 衛浴',
+          bathsWarn: true,
+          breakfast: '廚房＋洗碗機',
+          breakfastWarn: false,
+          hotTub: '',
+          laundry: '',
+          nextDrive: '距米湖溫泉 5m',
+          bookingTip: '選官網/Booking 免床單加價'
+        },
+        isSelfCookOverride: null,
+        side: null,
+        impactWarning: '',
+        nextDayImpact: '',
+        preview: {
+          title: 'Hlíð Cottages（米湖熔岩原）',
+          caption: 'Booking 9.4 高分獨棟木屋，零光害熔岩原極光神點，距米湖溫泉僅 5 分鐘車程。',
+          imgUrl: '',
+          palette: ['#0f766e', '#0f172a'],
+          emoji: '🌋'
+        }
+      },
+      {
+        name: 'Geitafell road 87（Airbnb・洗烘衣）',
+        cleanName: 'Geitafell road 87',
+        badge: 'Airbnb 4.91★・順路省錢',
+        config: '4 房無上下舖｜完整廚房＋免費洗烘衣機｜505 則好評',
+        priceIsk: 14750,
+        note: '實測 09/18 單晚 4 人含稅 NT$15,385｜87 號公路順路，距米湖溫泉約 20 分',
+        mapQuery: 'Geitafell, Myvatn',
+        links: [
+          { label: '🔗 Airbnb', url: 'https://www.airbnb.com.tw/rooms/19474692?adults=4&check_in=2027-09-18&check_out=2027-09-19' }
+        ],
+        specs: {
+          beds: '4 房(1雙+6單床)',
+          bedsWarn: true,
+          baths: '獨棟 1 衛浴',
+          bathsWarn: true,
+          breakfast: '完整廚房自煮',
+          breakfastWarn: false,
+          hotTub: '',
+          laundry: '免費洗烘衣機',
+          nextDrive: '距米湖溫泉 20m',
+          bookingTip: '87 號公路順路・505 好評'
+        },
+        isSelfCookOverride: null,
+        side: null,
+        impactWarning: '⚠️ 位於胡薩維克往米湖的 87 號公路上，距米湖溫泉（Earth Lagoon）約 20 分鐘（非 5 分鐘）；若想泡溫泉建議先去泡再回房，但附免費洗烘衣機超實用！',
+        nextDayImpact: 'D5 早晨由 87 號公路南下進入米湖火山地熱區，車程略增約 12–15 分鐘（+15 km）。',
+        preview: {
+          title: 'Geitafell road 87（4 房＋洗烘衣）',
+          caption: '505 則 4.91★ 高評 4 房獨棟，順路省錢且配免費洗烘衣機，適合旅途中段洗衣。',
+          imgUrl: '',
+          palette: ['#047857', '#0f172a'],
+          emoji: '🧺'
+        }
+      },
+      {
+        name: 'Dimmuborgir Guesthouse',
+        cleanName: 'Dimmuborgir Guesthouse',
+        badge: '2 房湖景獨棟',
+        config: '官網直訂｜湖景第一排｜完整廚房（另有熱水池房）',
+        priceIsk: 18500,
+        note: '米湖東岸開門見湖，直接於官網預訂免仲介費（⚠️ 部分 2 房含上下舖，訂房時確認選無上下舖房型與單晚規則）',
+        mapQuery: 'Dimmuborgir Guesthouse, Myvatn',
+        links: [
+          { label: '🌐 官網', url: 'https://dimmuborgir.is/' },
+          { label: '🔗 Booking', url: 'https://www.booking.com/hotel/is/dimmuborgir-guesthouse.zh-cn.html' }
+        ],
+        specs: {
+          beds: '2 房湖景獨棟',
+          bedsWarn: false,
+          baths: '獨棟 1 衛浴',
+          bathsWarn: true,
+          breakfast: '完整廚房自煮',
+          breakfastWarn: false,
+          hotTub: '可選熱水池房',
+          laundry: '',
+          nextDrive: '距黑色城堡 3m',
+          bookingTip: '官網直訂免仲介費'
+        },
+        isSelfCookOverride: null,
+        side: null,
+        impactWarning: '',
+        nextDayImpact: '✨ 開門即米湖第一排，距 D5 首站黑色城堡 Dimmuborgir 僅 3 分鐘！',
+        preview: {
+          title: 'Dimmuborgir Guesthouse（湖景第一排）',
+          caption: '米湖東岸開門見湖的熱門木屋聚落，官網另可升級私人熱水池房型。',
+          imgUrl: '',
+          palette: ['#0369a1', '#0f172a'],
+          emoji: '🌅'
+        }
+      }
+    ]
+  },
+  {
+    key: 'D5',
+    dayKeys: ['D5'],
+    label: 'D5｜09/19 (日) ★ 東部森林湖畔（已鎖定）',
+    type: '外食含早・2 間雙人房',
+    isSelfCook: false,
+    nights: 1,
+    locked: true,
+    options: [
+      {
+        name: '★ Hótel Hallormsstaður（鎖定）',
+        cleanName: 'Hótel Hallormsstaður',
+        badge: '已鎖定・含早餐',
+        config: '2 間雙人房｜24h 櫃檯｜推門走秋林',
+        priceIsk: 20000,
+        note: '先於埃鎮晚餐再進森林入住（季節營業 5/15–9/30）',
+        mapQuery: 'Hotel Hallormsstadur',
+        links: [
+          { label: '🌐 官網', url: 'https://foresthotel.is/' },
+          { label: '🔗 Booking', url: 'https://www.booking.com/hotel/is/hallormsstadur.zh-tw.html' }
+        ],
+        specs: {
+          beds: '2 間雙人房',
+          bedsWarn: false,
+          baths: '2 獨立衛浴',
+          bathsWarn: false,
+          breakfast: '含自助早餐',
+          breakfastWarn: false,
+          hotTub: '戶外熱水池',
+          laundry: '',
+          nextDrive: '推門即走秋林步道',
+          bookingTip: '已鎖定・季節營業至 9/30'
+        },
+        isSelfCookOverride: null,
+        side: null,
+        impactWarning: '',
+        nextDayImpact: '',
+        preview: {
+          title: 'Hótel Hallormsstaður（東部最大森林）',
+          caption: '已鎖定住宿！位於冰島最大森林湖畔，24h 櫃檯晚到無壓力，隔日推門即走金黃秋林。',
+          imgUrl: '',
+          palette: ['#b45309', '#0f172a'],
+          emoji: '🍂'
+        }
+      }
+    ]
+  },
+  {
+    key: 'D6',
+    dayKeys: ['D6'],
+    label: 'D6｜09/20 (一) 赫本（Höfn）郊區',
+    type: '外食含早・2 間雙人房',
+    isSelfCook: false,
+    nights: 1,
+    locked: false,
+    options: [
+      {
+        name: '★ Milk Factory（首選）',
+        cleanName: 'Milk Factory',
+        badge: '全室 1 樓含早',
+        config: 'Booking 8.8｜07:00–10:00 自助早餐＋全天免費咖啡',
+        priceIsk: 19500,
+        note: '低光害眺望冰原、CP 值最高；官網與 Booking Genius 雙邊比價（櫃檯 Check-in 15:00–21:00，過 21:00 才須提前通知取鑰匙盒）',
+        mapQuery: 'Milk Factory, Hofn',
+        links: [
+          { label: '🌐 官網', url: 'https://milkfactory.is/' },
+          { label: '🔗 Booking', url: 'https://www.booking.com/hotel/is/milk-factory.html' }
+        ],
+        specs: {
+          beds: '2 雙人房(全1樓)',
+          bedsWarn: false,
+          baths: '2 獨立衛浴',
+          bathsWarn: false,
+          breakfast: '07:00 豐盛早',
+          breakfastWarn: false,
+          hotTub: '',
+          laundry: '',
+          nextDrive: '距 Hali 冰川 50m',
+          bookingTip: '官網與 Booking 雙邊比價'
+        },
+        isSelfCookOverride: null,
+        side: null,
+        impactWarning: '',
+        nextDayImpact: '',
+        preview: {
+          title: 'Milk Factory（赫本舊乳品廠改建）',
+          caption: '全室 1 樓免扛行李，07:00 準時開吃豐盛早餐，最完美配合 D7 08:15 冰川早出發。',
+          imgUrl: '',
+          palette: ['#0e7490', '#0f172a'],
+          emoji: '🥛'
+        }
+      },
+      {
+        name: 'Fosshotel Vatnajökull',
+        cleanName: 'Fosshotel Vatnajökull',
+        badge: '冰川景觀',
+        config: '距鎮 10 分鐘｜選含早餐方案',
+        priceIsk: 20500,
+        note: '正對瓦特納冰舌，大廳落地窗直眺冰原景觀',
+        mapQuery: 'Fosshotel Vatnajokull',
+        links: [
+          { label: '🌐 官網', url: 'https://www.islandshotel.is/hotels-in-iceland/fosshotel-vatnajoekull/' },
+          { label: '🔗 Booking', url: 'https://www.booking.com/hotel/is/vatnajokull.html' }
+        ],
+        specs: {
+          beds: '2 間雙人房',
+          bedsWarn: false,
+          baths: '2 獨立衛浴',
+          bathsWarn: false,
+          breakfast: '選含早餐方案',
+          breakfastWarn: false,
+          hotTub: '',
+          laundry: '',
+          nextDrive: '距 Hali 冰川 45m',
+          bookingTip: '訂房留意加選早餐方案'
+        },
+        isSelfCookOverride: null,
+        side: null,
+        impactWarning: '⚠️ 距赫本鎮上約 10 分鐘車程，D6 吃完龍蝦晚餐後再開車前往入住；預訂請確認含早方案。',
+        nextDayImpact: '✨ 距離 D7 Hali 冰川基地略近約 5 分鐘，早出發稍寬裕。',
+        preview: {
+          title: 'Fosshotel Vatnajökull（正對冰舌）',
+          caption: '瓦特納冰原景觀第一排連鎖飯店，距離赫本鎮 10 分鐘、距隔日冰川營地更近。',
+          imgUrl: '',
+          palette: ['#1d4ed8', '#0f172a'],
+          emoji: '🧊'
+        }
+      },
+      {
+        name: 'Seljavellir Guesthouse',
+        cleanName: 'Seljavellir Guesthouse',
+        badge: '平價郊區備案',
+        config: 'Booking 8.5｜距鎮 7 km｜共用微波爐與免費咖啡',
+        priceIsk: 18500,
+        note: '❌ 確定不含早餐、無館內餐廳（僅共用微波爐／咖啡茶），隔日 08:15 早出發仍以 Milk Factory 為優先',
+        mapQuery: 'Seljavellir Guesthouse, Hofn',
+        links: [
+          { label: '🔗 Booking', url: 'https://www.booking.com/hotel/is/guesthouse-seljavellir.html' }
+        ],
+        specs: {
+          beds: '2 間雙人房',
+          bedsWarn: false,
+          baths: '2 獨立衛浴',
+          bathsWarn: false,
+          breakfast: '❌ 不含早餐(無餐廳)',
+          breakfastWarn: true,
+          hotTub: '',
+          laundry: '',
+          nextDrive: '距 Hali 冰川 45m',
+          bookingTip: '無早餐・須自備 D7 早'
+        },
+        isSelfCookOverride: null,
+        side: null,
+        impactWarning: '⚠️ 本房源確定不含早餐且無館內餐廳！D6 順路至 Nettó Höfn 採買行動糧時務必一併買齊 D7 早餐。',
+        nextDayImpact: '⚠️ D7 須 08:15 準時出發前往冰川健行，請預留早晨自行微波加熱早餐時間。',
+        preview: {
+          title: 'Seljavellir Guesthouse',
+          caption: '赫本鎮外 7 km 平實現代化民宿，館內提供共用微波爐與免費咖啡。',
+          imgUrl: '',
+          palette: ['#475569', '#0f172a'],
+          emoji: '🛏️'
+        }
+      }
+    ]
+  },
+  {
+    key: 'D7',
+    dayKeys: ['D7'],
+    label: 'D7｜09/21 (二) ★ 冰川區（平實三星方案）',
+    type: '外食含早・2 間雙人房',
+    isSelfCook: false,
+    nights: 1,
+    locked: false,
+    options: [
+      {
+        name: '★ Hotel Skaftafell（首選）',
+        cleanName: 'Hotel Skaftafell',
+        badge: '全室 1 樓含早・3 星',
+        config: 'Freysnes｜含 07:00–10:00 自助早餐｜餐廳至 21:00',
+        priceIsk: 20000,
+        note: '官網直訂常低於 Booking，讓 D8 維持 09:00 出發 248 km 零折返！',
+        mapQuery: 'Hotel Skaftafell, Freysnes',
+        links: [
+          { label: '🌐 官網', url: 'https://www.hotelskaftafell.is/' },
+          { label: '🔗 Booking', url: 'https://www.booking.com/hotel/is/fosshotel-skaftafell.html' }
+        ],
+        specs: {
+          beds: '2 雙人房(全1樓)',
+          bedsWarn: false,
+          baths: '2 獨立衛浴',
+          bathsWarn: false,
+          breakfast: '07:00–10:00早',
+          breakfastWarn: false,
+          hotTub: '',
+          laundry: '',
+          nextDrive: 'D8 248km 零折返',
+          bookingTip: '官網較省・餐廳開至 21:00'
+        },
+        isSelfCookOverride: null,
+        side: null,
+        impactWarning: '',
+        nextDayImpact: '',
+        preview: {
+          title: 'Hotel Skaftafell（Freysnes）',
+          caption: '全室 1 樓免扛箱、館內餐廳營業至 21:00，搭完 17:10 快艇 19:15 抵達可從容吃熱食晚餐。',
+          imgUrl: '',
+          palette: ['#0369a1', '#0f172a'],
+          emoji: '🏔️'
+        }
+      },
+      {
+        name: 'Adventure Hotel Hof（三星平實備案）',
+        cleanName: 'Adventure Hotel Hof',
+        badge: '3 星含早・距 13 km',
+        config: '2 間雙人房｜含 07:30–09:30 早餐｜平實三星備案',
+        priceIsk: 18500,
+        note: '⚠️ 高風險備案：館內晚餐僅至 20:00，且 9 月平季餐廳非每日開放（視住房率），下訂前必確認供餐',
+        mapQuery: 'Adventure Hotel Hof',
+        links: [
+          { label: '🌐 官網', url: 'https://adventures.com/iceland/hotels/adventure-hotel-hof/' }
+        ],
+        specs: {
+          beds: '2 間雙人房',
+          bedsWarn: false,
+          baths: '2 獨立衛浴',
+          bathsWarn: false,
+          breakfast: '07:30–09:30早',
+          breakfastWarn: false,
+          hotTub: '',
+          laundry: '',
+          nextDrive: '距 Freysnes 13km',
+          bookingTip: '9月晚餐不保證開・僅滿房備案'
+        },
+        isSelfCookOverride: null,
+        side: null,
+        impactWarning: '⚠️ 高風險：館內晚餐僅供至 20:00 且 9 月平季非每日保證開放！搭配 17:10 傑古沙龍快艇（約 19:50 抵）幾乎來不及用餐，務必以 Hotel Skaftafell 為優先。',
+        nextDayImpact: 'D8 早餐時段為 07:30–09:30，且往維克總里程略增約 +13 km（總計約 261 km）。',
+        preview: {
+          title: 'Adventure Hotel Hof',
+          caption: '鄰近霍夫草皮教堂之平實三星飯店，可作 Hotel Skaftafell 滿房備案，惟晚餐僅至 20:00。',
+          imgUrl: '',
+          palette: ['#334155', '#0f172a'],
+          emoji: '⛪'
+        }
+      }
+    ]
+  },
+  {
+    key: 'D8D9',
+    dayKeys: ['D8', 'D9'],
+    label: 'D8–D9｜09/22–23 Hvolsvöllur 郊區（連住 2 晚）',
+    type: '連住 2 晚自煮',
+    isSelfCook: true,
+    nights: 2,
+    locked: false,
+    options: [
+      {
+        name: '★ South Coast Panorama（首選）',
+        cleanName: 'South Coast Panorama',
+        badge: 'Airbnb 5.0★・洗烘衣',
+        config: 'Booking 9.6｜50 m² 2 房＋免費洗烘衣機｜距高地基地 6 km',
+        priceIsk: 15000,
+        note: '實測 Airbnb 2 晚含稅 NT$31,379（每晚 $15,690）｜小屋座標訂房後以房東為準',
+        mapQuery: 'Hvolsvollur',
+        links: [
+          { label: '🔗 Airbnb', url: 'https://www.airbnb.com.tw/rooms/1226244552505382885?adults=4&check_in=2027-09-22&check_out=2027-09-24' },
+          { label: '🔗 Booking', url: 'https://www.booking.com/hotel/is/south-coast-panorama.html' }
+        ],
+        specs: {
+          beds: '2 房(140cm雙+雙單可併)',
+          bedsWarn: false,
+          baths: '獨棟 1 衛浴',
+          bathsWarn: true,
+          breakfast: '完整廚房自煮',
+          breakfastWarn: false,
+          hotTub: '',
+          laundry: '免費洗烘衣機',
+          nextDrive: '距高地基地 6km',
+          bookingTip: 'Airbnb 5.0★・中段洗衣主力'
+        },
+        isSelfCookOverride: null,
+        side: null,
+        impactWarning: '',
+        nextDayImpact: '',
+        preview: {
+          title: 'South Coast Panorama（連住 2 晚）',
+          caption: 'Airbnb 5.0★ / Booking 9.6 滿分神房！距 D9 高地團集合點僅 6 km，附免費洗烘衣機。',
+          imgUrl: '',
+          palette: ['#0f766e', '#0f172a'],
+          emoji: '🌟'
+        }
+      },
+      {
+        name: '在冰島馬場度假（Airbnb 4.97★）',
+        cleanName: '在冰島馬場度假',
+        badge: 'Airbnb 4.97★・3 房',
+        config: '3 房無上下舖｜完整廚房｜259 則高評（無洗衣機）',
+        priceIsk: 14450,
+        note: '實測 2 晚含稅 NT$30,124（每晚 $15,062）｜高評價滿房備案',
+        mapQuery: 'Hvolsvollur',
+        links: [
+          { label: '🔗 Airbnb', url: 'https://www.airbnb.com.tw/rooms/47438355?adults=4&check_in=2027-09-22&check_out=2027-09-24' }
+        ],
+        specs: {
+          beds: '3 房無上下舖',
+          bedsWarn: false,
+          baths: '獨棟 1 衛浴',
+          bathsWarn: true,
+          breakfast: '完整廚房自煮',
+          breakfastWarn: false,
+          hotTub: '',
+          laundry: '',
+          nextDrive: 'Hvolsvöllur 郊區',
+          bookingTip: '259 則高評・無洗衣機'
+        },
+        isSelfCookOverride: null,
+        side: null,
+        impactWarning: '⚠️ 本房源無洗衣機！原本安排於 D8 連住首晚清洗前半趟衣物，改選此房請提前於 D3/D4 或延至 D10/D11 洗衣。',
+        nextDayImpact: '',
+        preview: {
+          title: '在冰島馬場度假（3 房獨棟）',
+          caption: '259 則 4.97★ 好評之 3 房馬場木屋，空間寬敞，作為滿房高分備案最穩妥。',
+          imgUrl: '',
+          palette: ['#065f46', '#0f172a'],
+          emoji: '🐴'
+        }
+      },
+      {
+        name: "Sísí's Cozy Farmhouse（Airbnb）",
+        cleanName: "Sísí's Cozy Farmhouse",
+        badge: 'Airbnb 4.92★・4 房',
+        config: '4 房 6 單人床｜完整廚房｜456 則好評（無洗衣機）',
+        priceIsk: 14200,
+        note: '實測 2 晚含稅 NT$29,689（每晚 $14,845）｜空間最大省錢備案',
+        mapQuery: 'Hvolsvollur',
+        links: [
+          { label: '🔗 Airbnb', url: 'https://www.airbnb.com.tw/rooms/989259512830984367?adults=4&check_in=2027-09-22&check_out=2027-09-24' }
+        ],
+        specs: {
+          beds: '4 房 6 單人床',
+          bedsWarn: true,
+          baths: '獨棟 1 衛浴',
+          bathsWarn: true,
+          breakfast: '完整廚房自煮',
+          breakfastWarn: false,
+          hotTub: '',
+          laundry: '',
+          nextDrive: 'Hvolsvöllur 郊區',
+          bookingTip: '最省空間最大・無洗衣機'
+        },
+        isSelfCookOverride: null,
+        side: null,
+        impactWarning: '⚠️ 全屋皆為單人床（共 6 張單人床、無雙人床）且無洗衣機！請確認兩對伴侶是否接受併單人床與調整洗衣節點。',
+        nextDayImpact: '',
+        preview: {
+          title: "Sísí's Cozy Farmhouse（4 房農舍）",
+          caption: '456 則 4.92★ 好評之大型溫馨農舍，連住兩晚最省錢且活動空間最大。',
+          imgUrl: '',
+          palette: ['#15803d', '#0f172a'],
+          emoji: '🏡'
+        }
+      },
+      {
+        name: 'Brú Guesthouse（雙衛浴備案）',
+        cleanName: 'Brú Guesthouse',
+        badge: '2 間 1 房雙衛浴',
+        config: 'Booking 9.3｜17,000 × 2 晚｜各含獨立衛浴與小廚房',
+        priceIsk: 17000,
+        note: '距水簾洞 11 分鐘，高隱私雙衛浴備案（訂房建議選 Superior Cottage 獨立臥室並確認床型）',
+        mapQuery: 'Bru Guesthouse, Hvolsvollur',
+        links: [
+          { label: '🔗 Booking', url: 'https://www.booking.com/hotel/is/bru-guesthouse.html' }
+        ],
+        specs: {
+          beds: '2 間獨立 1 房',
+          bedsWarn: false,
+          baths: '2 獨立衛浴',
+          bathsWarn: false,
+          breakfast: '各附簡易廚房',
+          breakfastWarn: false,
+          hotTub: '',
+          laundry: '',
+          nextDrive: '距水簾洞 11m',
+          bookingTip: '2 晚享雙衛浴高隱私'
+        },
+        isSelfCookOverride: null,
+        side: null,
+        impactWarning: '⚠️ 為 2 間分開的 1 房木屋（無共用大客廳與洗衣機），2 晚總價較首選多約 NT$1,044／人，換取雙衛浴高隱私。',
+        nextDayImpact: '',
+        preview: {
+          title: 'Brú Guesthouse（雙衛浴雙木屋）',
+          caption: 'Booking 9.3 高評南岸質感雙木屋，每對伴侶獨享一棟與獨立衛浴，距水簾洞僅 11 分。',
+          imgUrl: '',
+          palette: ['#0369a1', '#0f172a'],
+          emoji: '🚿'
+        }
+      }
+    ]
+  },
+  {
+    key: 'D10',
+    dayKeys: ['D10'],
+    label: 'D10｜09/24 (五) ★ 辛格韋德利西側／黃金圈（單晚＋2 房廚房）',
+    type: '自煮・純單戶 2 房',
+    isSelfCook: true,
+    nights: 1,
+    locked: false,
+    options: [
+      {
+        name: '★ 農場上的 6 座小木屋（Mosfellsdalur・首選）',
+        cleanName: '農場上的 6 座小木屋',
+        badge: 'Airbnb 4.88★・洗烘衣',
+        config: '2 房獨棟（2 雙人床）｜完整廚房＋免費洗烘衣機',
+        priceIsk: 9600,
+        note: '實測 2027/09/24 單晚 4 人含稅 NT$10,029｜距 P5 33 分、順路 Bónus 採買',
+        mapQuery: 'Mosfellsdalur',
+        links: [
+          { label: '🔗 Airbnb', url: 'https://www.airbnb.com.tw/rooms/1486174765731447821?adults=4&check_in=2027-09-24&check_out=2027-09-25' }
+        ],
+        specs: {
+          beds: '2 房 2 雙人床',
+          bedsWarn: false,
+          baths: '獨棟 1 衛浴',
+          bathsWarn: true,
+          breakfast: '完整廚房自煮',
+          breakfastWarn: false,
+          hotTub: '',
+          laundry: '免費洗烘衣機',
+          nextDrive: '距浮潛 P5 33m',
+          bookingTip: '西側順路 Bónus・CP 之王'
+        },
+        isSelfCookOverride: null,
+        side: 'west',
+        impactWarning: '',
+        nextDayImpact: '',
+        preview: {
+          title: '農場上的 6 座小木屋（Mosfellsdalur）',
+          caption: '辛格韋德利西側超值兩房獨棟！2 張雙人床＋免費洗烘衣機，4 人含稅僅約 NT$10,029。',
+          imgUrl: '',
+          palette: ['#0f766e', '#0f172a'],
+          emoji: '🏡'
+        }
+      },
+      {
+        name: '被大自然環繞的美麗房源（Mosfellsbær・熱水池）',
+        cleanName: '被大自然環繞的美麗房源',
+        badge: 'Airbnb 5.0★・熱水池',
+        config: '2 房郊區住宅（特大＋雙人）｜熱水池＋Miele 洗烘衣',
+        priceIsk: 13900,
+        note: '實測單晚 4 人含稅 NT$14,488｜距 P5 36 分、全能升級款',
+        mapQuery: 'Mosfellsbaer',
+        links: [
+          { label: '🔗 Airbnb', url: 'https://www.airbnb.com.tw/rooms/1693259993134446439?adults=4&check_in=2027-09-24&check_out=2027-09-25' }
+        ],
+        specs: {
+          beds: '2 房(特大+雙人)',
+          bedsWarn: false,
+          baths: '獨棟 1 衛浴',
+          bathsWarn: true,
+          breakfast: '完整廚房自煮',
+          breakfastWarn: false,
+          hotTub: '私人熱水池',
+          laundry: 'Miele 洗烘衣',
+          nextDrive: '距浮潛 P5 36m',
+          bookingTip: '西側 5.0★ 全能升級款'
+        },
+        isSelfCookOverride: null,
+        side: 'west',
+        impactWarning: '',
+        nextDayImpact: '✨ 距 Silfra P5 約 36 分鐘，維持 09:00 出發可準時銜接 DIVE.IS 10:00 浮潛場。',
+        preview: {
+          title: '被大自然環繞的美麗房源（5.0★）',
+          caption: '西側最後一晚自煮奢華收尾：特大＋雙人床、私人熱水池與頂級 Miele 洗烘衣機。',
+          imgUrl: '',
+          palette: ['#0e7490', '#0f172a'],
+          emoji: '♨️'
+        }
+      },
+      {
+        name: 'Middalskot Cottages（Laugarvatn・東側）',
+        cleanName: 'Middalskot Cottages',
+        badge: 'Airbnb 4.88★・高 CP',
+        config: '2 房獨棟（每房 2 單人床）｜廚房｜488 則高評',
+        priceIsk: 9450,
+        note: '實測單晚 4 人含稅 NT$9,844｜距 P5 37 分、官網亦可直訂比價',
+        mapQuery: 'Middalskot Cottages, Laugarvatn',
+        links: [
+          { label: '🔗 Airbnb', url: 'https://www.airbnb.com.tw/rooms/7994160?adults=4&check_in=2027-09-24&check_out=2027-09-25' },
+          { label: '🌐 官網', url: 'https://www.middalskot.is/' }
+        ],
+        specs: {
+          beds: '2 房(每房2單床)',
+          bedsWarn: true,
+          baths: '獨棟 1 衛浴',
+          bathsWarn: true,
+          breakfast: '完整廚房自煮',
+          breakfastWarn: false,
+          hotTub: '',
+          laundry: '',
+          nextDrive: '距浮潛 P5 37m',
+          bookingTip: '東側超省・官網可比價'
+        },
+        isSelfCookOverride: null,
+        side: 'east',
+        impactWarning: '⚠️ 改住辛格韋德利東側！傍晚不再順路 Bónus Mosfellsbær，請務必改於 D9 19:00 前在 Krónan Hvolsvöllur 買齊 D10 食材；另兩房皆為單人床且無洗衣機。',
+        nextDayImpact: '⚠️ 由東側出發距 Silfra P5 約 37 分鐘，建議提早至 08:50 出門以穩接 10:00 浮潛報到。',
+        preview: {
+          title: 'Middalskot Cottages（黃金圈東側）',
+          caption: 'Laugarvatn 旁 488 則好評平價獨棟，單晚 4 人萬元台幣有找，惟須提早於 D9 採買。',
+          imgUrl: '',
+          palette: ['#065f46', '#0f172a'],
+          emoji: '🌲'
+        }
+      },
+      {
+        name: 'Blue View Cabins 四人客艙（Reykholt・熱水池）',
+        cleanName: 'Blue View Cabins',
+        badge: 'Airbnb 4.96★・官網最低價',
+        config: '2 房獨棟（2 小型雙人床）｜廚房＋私人按摩浴缸',
+        priceIsk: 16300,
+        note: '實測單晚 4 人含稅 NT$16,999｜官網保證最低價（部分旺季／促銷檔期偶限 2 晚須先核單晚）；距 P5 49 分建議改 11:00 場',
+        mapQuery: 'Blue View Cabins, Reykholt',
+        links: [
+          { label: '🌐 官網', url: 'https://www.bluevacations.is/cabins' },
+          { label: '🔗 Airbnb', url: 'https://www.airbnb.com.tw/rooms/1277491789865647529?adults=4&check_in=2027-09-24&check_out=2027-09-25' }
+        ],
+        specs: {
+          beds: '2 房(2小型雙床)',
+          bedsWarn: true,
+          baths: '獨棟 1 衛浴',
+          bathsWarn: true,
+          breakfast: '完整廚房自煮',
+          breakfastWarn: false,
+          hotTub: '私人按摩浴缸',
+          laundry: '',
+          nextDrive: '距浮潛 P5 49m',
+          bookingTip: '官網保證最低價・無洗衣機'
+        },
+        isSelfCookOverride: null,
+        side: 'east',
+        impactWarning: '⚠️ 改住東側 Reykholt！不順路 Bónus Mosfellsbær（請改於 D9 Krónan Hvolsvöllur 買齊 D10 食材），且為 2 張小型雙人床、無洗衣機。',
+        nextDayImpact: '⚠️ 距 Silfra P5 車程達 49 分鐘！D11 浮潛強烈建議改訂 DIVE.IS 11:00 場（或提早至 08:35 出發趕 10:00 場）。',
+        preview: {
+          title: 'Blue View Cabins（Reykholt 景觀客艙）',
+          caption: '網美級 4.96★ 私人按摩浴缸木屋，開闊黃金圈視野，官網直訂保證最低價。',
+          imgUrl: '',
+          palette: ['#1d4ed8', '#0f172a'],
+          emoji: '🛁'
+        }
+      }
+    ]
+  },
+  {
+    key: 'D11',
+    dayKeys: ['D11'],
+    label: 'D11｜09/25 (六) 雷克雅維克市區（平實三星＋免費停車）',
+    type: '外食含早・2 間雙人房',
+    isSelfCook: false,
+    nights: 1,
+    locked: false,
+    options: [
+      {
+        name: '★ Reykjavik Lights Hotel（首選）',
+        cleanName: 'Reykjavik Lights Hotel',
+        badge: '免費地下停車・3 星',
+        config: 'Booking 8.7｜含歐陸早餐｜Keahotels 官網最優價',
+        priceIsk: 18000,
+        note: '免費地下停車超安心，隔日接 41 號快車道往珍珠樓與 Costco 最順',
+        mapQuery: 'Reykjavik Lights Hotel',
+        links: [
+          { label: '🌐 官網', url: 'https://www.keahotels.is/reykjavik-lights/book' },
+          { label: '🔗 Booking', url: 'https://www.booking.com/hotel/is/reykjavik-lights.html' }
+        ],
+        specs: {
+          beds: '2 間雙人房',
+          bedsWarn: false,
+          baths: '2 獨立衛浴',
+          bathsWarn: false,
+          breakfast: '含歐陸早餐',
+          breakfastWarn: false,
+          hotTub: '',
+          laundry: '',
+          nextDrive: '免費地下車位・接41號順',
+          bookingTip: 'Keahotels 官網最優價'
+        },
+        isSelfCookOverride: null,
+        side: null,
+        impactWarning: '',
+        nextDayImpact: '',
+        preview: {
+          title: 'Reykjavik Lights Hotel',
+          caption: '雷市東側設計感三星飯店，擁有珍貴的免費地下停車場，隔日離城順接主幹道。',
+          imgUrl: '',
+          palette: ['#0284c7', '#0f172a'],
+          emoji: '🏙️'
+        }
+      },
+      {
+        name: 'Hotel Múli（★ 新推平實三星）',
+        cleanName: 'Hotel Múli',
+        badge: '含早＋免費停車＋洗衣',
+        config: 'Booking 8.6｜官網保證最低價｜全包早餐＋免費自助洗衣房',
+        priceIsk: 16500,
+        note: '免費停車位充足＋免費自助洗衣房，返台前洗淨衣物超實用且比首選省錢',
+        mapQuery: 'Hotel Muli, Reykjavik',
+        links: [
+          { label: '🌐 官網', url: 'https://www.hotelmuli.is/' },
+          { label: '🔗 Booking', url: 'https://www.booking.com/hotel/is/hotel-muli.html' }
+        ],
+        specs: {
+          beds: '2 間雙人房',
+          bedsWarn: false,
+          baths: '2 獨立衛浴',
+          bathsWarn: false,
+          breakfast: '全包自助早餐',
+          breakfastWarn: false,
+          hotTub: '',
+          laundry: '免費自助洗衣房',
+          nextDrive: '免費停車・近商區',
+          bookingTip: '官網最低價・返台前洗衣'
+        },
+        isSelfCookOverride: null,
+        side: null,
+        impactWarning: '',
+        nextDayImpact: '✨ 館內附設免費自助洗衣房，返台前可將後半趟衣物洗淨烘乾再打包。',
+        preview: {
+          title: 'Hotel Múli（高 CP＋免費洗衣）',
+          caption: '平實高評三星飯店，含免費早餐、充足免費停車與免費自助洗衣房，單晚再省約 NT$390／人。',
+          imgUrl: '',
+          palette: ['#0f766e', '#0f172a'],
+          emoji: '🧺'
+        }
+      },
+      {
+        name: 'Eyja Guldsmeden',
+        cleanName: 'Eyja Guldsmeden',
+        badge: '近主街精品',
+        config: '2 間雙人房｜少量免費車位',
+        priceIsk: 19000,
+        note: '步行逛雷市購物主街最便利，北歐永續風格精品旅館（早餐多另購約 ISK 3,990/人）',
+        mapQuery: 'Eyja Guldsmeden Hotel, Reykjavik',
+        links: [
+          { label: '🌐 官網', url: 'https://hoteleyja.is/' },
+          { label: '🔗 Booking', url: 'https://www.booking.com/hotel/is/hotel-eyja.html' }
+        ],
+        specs: {
+          beds: '2 間雙人房',
+          bedsWarn: false,
+          baths: '2 獨立衛浴',
+          bathsWarn: false,
+          breakfast: '選含早方案(確認)',
+          breakfastWarn: true,
+          hotTub: '',
+          laundry: '',
+          nextDrive: '步行逛主街最便利',
+          bookingTip: '免費車位極少・須確認含早'
+        },
+        isSelfCookOverride: null,
+        side: null,
+        impactWarning: '⚠️ 免費車位極少，週六下午進城若客滿須改停周邊付費車位；預訂請留意是否含隔日早餐。',
+        nextDayImpact: '',
+        preview: {
+          title: 'Eyja Guldsmeden（主街精品）',
+          caption: '步行可直達 Laugavegur 主街與 Hlemmur 美食廣場，適合想晚間散步逛街的旅伴。',
+          imgUrl: '',
+          palette: ['#7c3aed', '#0f172a'],
+          emoji: '✨'
+        }
+      }
+    ]
+  },
+  {
+    key: 'D12',
+    dayKeys: ['D12'],
+    label: 'D12｜09/26 (日) ★ KEF 機場步行（已鎖定）',
+    type: '機場外食＋清晨早',
+    isSelfCook: false,
+    nights: 1,
+    locked: true,
+    options: [
+      {
+        name: '★ Aurora Hotel at KEF Terminal（鎖定）',
+        cleanName: 'Aurora Hotel at KEF Terminal',
+        badge: '步行 2–3 分進航廈',
+        config: '2 間雙人房｜04:00–10:00 供清晨免費早餐（官網直訂含早）',
+        priceIsk: 18500,
+        note: '16:30 Lotus 還車搭免費接駁車 3 分返航廈後步行 150m 入住；⚠️ 免費清晨早餐限官網直訂（第三方不含早加購約 ISK 3,200/人）',
+        mapQuery: 'Aurora Hotel at Reykjavik-Keflavik Airport Terminal',
+        links: [
+          { label: '🌐 官網', url: 'https://www.aurorahotel.is/' },
+          { label: '🔗 Booking', url: 'https://www.booking.com/hotel/is/aurora-hotel-at-reykjavik-keflavik-airport-terminal-kef.html' }
+        ],
+        specs: {
+          beds: '2 間雙人房',
+          bedsWarn: false,
+          baths: '2 獨立衛浴',
+          bathsWarn: false,
+          breakfast: '04:00 官網直訂免費早',
+          breakfastWarn: false,
+          hotTub: '',
+          laundry: '',
+          nextDrive: '步行 150m 進航廈',
+          bookingTip: '已鎖定・確認官網直訂含早'
+        },
+        isSelfCookOverride: null,
+        side: null,
+        impactWarning: '',
+        nextDayImpact: '',
+        preview: {
+          title: 'Aurora Hotel at KEF Terminal',
+          caption: '已鎖定住宿！凱夫拉維克航廈旁步行 270m（3–4 分鐘），04:00 起供應熱食早餐，退稅報到零壓力。',
+          imgUrl: '',
+          palette: ['#0e7490', '#0f172a'],
+          emoji: '✈️'
+        }
+      }
+    ]
+  }
+];
+
+const LODGING_PRESETS = {
+  primary: {
+    label: '⭐ 全首選推薦（含已預訂）',
+    desc: '納入 D1 Hótel Vesturland 與已預訂 D2 Hálsaból、D3 Apt. B（12 晚 ISK 196,652／人）',
+    picks: { D1: 0, D2: 0, D3: 0, D4: 0, D5: 0, D6: 0, D7: 0, D8D9: 0, D10: 0, D11: 0, D12: 0 }
+  },
+  budget: {
+    label: '💰 高 CP 精省版',
+    desc: '改選實測高評低價 Airbnb 與平實三星（12 晚省約 NT$6,539／人）',
+    picks: { D1: 3, D2: 2, D3: 3, D4: 1, D5: 0, D6: 2, D7: 1, D8D9: 2, D10: 2, D11: 1, D12: 0 }
+  },
+  comfort: {
+    label: '♨️ 熱水池／洗衣升級版',
+    desc: '強化私人熱水池與洗烘衣便利性（含 D3 Aurora Fagravik／D10 熱水池升級）',
+    picks: { D1: 0, D2: 0, D3: 2, D4: 2, D5: 0, D6: 0, D7: 0, D8D9: 0, D10: 1, D11: 1, D12: 0 }
+  }
+};
+
+// ===== 第 5 頁美食、早午餐與超市單一資料源（58 筆獨立店家，已逐家查證 9 月下旬營業時段）=====
+const RESTAURANTS_DATA = [
+  // ---------- 西北部 nw (D1–D4) ----------
+  {
+    id: 'd1_nes_brasserie',
+    dayKey: 'D1',
+    dayLabel: 'D1 (三)',
+    region: 'nw',
+    cat: 'main',
+    mealSlot: 'dinner',
+    tier: 'primary',
+    name: 'Nes Brasserie（Hótel Vesturland 館內）',
+    desc: 'Hótel Vesturland 館內質感現代餐廳，入住直接下樓享用冰島鮮魚與排餐（酒吧開至 23:00）。',
+    priceIsk: 6200,
+    priceUnit: '人/餐',
+    mapQuery: 'Hotel Vesturland, Borgarnes',
+    booking: 'recommended',
+    bookingLabel: '📞 建議訂位',
+    bookingUrl: 'https://www.hotelvesturland.is/',
+    hours: '18:00–21:00（Bar 至 23:00）',
+    tags: ['🐟 飯店現代料理', '🏨 住客免外出'],
+    warn: 'D1 住 Hótel Vesturland 想悠閒吃熱食免跑外面的首選'
+  },
+  {
+    id: 'd1_hamarinn',
+    dayKey: 'D1',
+    dayLabel: 'D1 (三)',
+    region: 'nw',
+    cat: 'main',
+    mealSlot: 'dinner',
+    tier: 'alt',
+    name: 'Hamarinn Restaurant（Hotel Hamar 館內）',
+    desc: 'Hotel Hamar 館內質感餐廳，供應每日鮮魚與冰島慢燉羊排。',
+    priceIsk: 6500,
+    priceUnit: '人/餐',
+    mapQuery: 'Hotel Hamar, Borgarnes',
+    booking: 'recommended',
+    bookingLabel: '📞 建議訂位',
+    bookingUrl: 'https://www.hotelhamar.is/',
+    hours: '18:00–21:00',
+    tags: ['🐟 鮮魚羊排', '🌄 高爾夫峽灣景'],
+    warn: '若改選 Hotel Hamar 住宿則直接於此用餐'
+  },
+  {
+    id: 'd1_englendingavik',
+    dayKey: 'D1',
+    dayLabel: 'D1 (三)',
+    region: 'nw',
+    cat: 'main',
+    mealSlot: 'dinner',
+    tier: 'alt',
+    name: 'Englendingavík Restaurant',
+    desc: 'Borgarnes 港灣百年老屋餐廳，招牌慢燉羊膝與海鮮湯配海景夕陽。',
+    priceIsk: 6800,
+    priceUnit: '人/餐',
+    mapQuery: 'Englendingavik, Borgarnes',
+    booking: 'recommended',
+    bookingLabel: '📞 建議訂位',
+    bookingUrl: 'https://www.englendingavik.is/',
+    hours: '12:00–21:00',
+    tags: ['🐑 慢燉羊膝', '🌊 港灣老屋'],
+    warn: '季節性營業（春末至秋，秋冬休至復活節），9 月中行前須確認仍營業；若住鎮上 Hótel Vesturland 特別順路'
+  },
+  {
+    id: 'd1_grillhusid',
+    dayKey: 'D1',
+    dayLabel: 'D1 (三)',
+    region: 'nw',
+    cat: 'budget',
+    mealSlot: 'dinner',
+    tier: 'primary',
+    name: 'Grillhúsið Borgarnes（Bónus 正隔壁）',
+    desc: '就在 Bónus Borgarnes 隔壁 50 公尺！平實炭烤漢堡、牛排與義大利麵，吃飽開 2 分即進 Hótel Vesturland。',
+    priceIsk: 3200,
+    priceUnit: '人/餐',
+    mapQuery: 'Grillhusid Borgarnes',
+    booking: 'walkin',
+    bookingLabel: '✅ 免訂位最順路',
+    bookingUrl: 'https://bgrill.is/',
+    hours: '11:30–21:00',
+    tags: ['🍔 Bónus 隔壁 50m', '⚡ D1 快餐首選'],
+    warn: '採買完直接走路用餐，開 2 分鐘進 Hótel Vesturland 躺平最省力！'
+  },
+  {
+    id: 'd1_n1_borgarnes',
+    dayKey: 'D1',
+    dayLabel: 'D1 (三)',
+    region: 'nw',
+    cat: 'budget',
+    mealSlot: 'dinner',
+    tier: 'alt',
+    name: 'N1 Borgarnes 加油站熱食',
+    desc: '冰島國民加油站熱騰騰傳統羊肉湯、熱狗與三明治。',
+    priceIsk: 2200,
+    priceUnit: '人/餐',
+    mapQuery: 'N1 Borgarnes',
+    booking: 'walkin',
+    bookingLabel: '✅ 免訂位',
+    bookingUrl: '',
+    hours: '08:00–22:00（自助加油 24h）',
+    tags: ['🍲 傳統羊肉湯', '⚡ 最省時'],
+    warn: '若航班延誤晚抵 Borgarnes 時最穩妥的熱食備案'
+  },
+  {
+    id: 'd1_bonus_borgarnes',
+    dayKey: 'D1',
+    dayLabel: 'D1 (三)',
+    region: 'nw',
+    cat: 'supermarket',
+    mealSlot: 'supermarket',
+    tier: 'primary',
+    name: 'Bónus Borgarnes（粉紅豬超市）',
+    desc: '採買全趟公用油鹽零食＋D2 教堂山晚早餐食材（若 D1 改住 Airbnb 須加買 D1 晚/D2 早）。',
+    priceIsk: 3500,
+    priceUnit: '人/食材',
+    mapQuery: 'Bonus Borgarnes',
+    booking: 'none',
+    bookingLabel: '🛒 必停補給',
+    bookingUrl: '',
+    hours: '每日 09:00–20:00',
+    tags: ['🛒 公用油鹽', '🥩 D2 食材'],
+    warn: '教堂山小超市週四 18:00 打烊，務必在此買齊 D2 食材'
+  },
+  {
+    id: 'd2_hotel_budir',
+    dayKey: 'D2',
+    dayLabel: 'D2 (四)',
+    region: 'nw',
+    cat: 'main',
+    mealSlot: 'lunch',
+    tier: 'primary',
+    name: 'Hótel Búðir 餐廳',
+    desc: '黑教堂旁步行 180m，招牌漁夫海鮮湯與慢燉冰島羊肉。',
+    priceIsk: 4800,
+    priceUnit: '人/餐',
+    mapQuery: 'Hotel Budir',
+    booking: 'recommended',
+    bookingLabel: '📞 建議訂位',
+    bookingUrl: 'https://hotelbudir.is/restaurant/',
+    hours: '12:00–16:00（午餐）',
+    tags: ['🍲 漁夫海鮮湯', '🐑 慢燉羊肉'],
+    warn: '斯奈山南岸景觀與口碑之冠，緊鄰黑教堂順路'
+  },
+  {
+    id: 'd2_stapinn',
+    dayKey: 'D2',
+    dayLabel: 'D2 (四)',
+    region: 'nw',
+    cat: 'budget',
+    mealSlot: 'lunch',
+    tier: 'primary',
+    name: 'Stapinn Restaurant（Arnarstapi）',
+    desc: 'Arnarstapi 海崖旁家庭餐館，現炸鮮魚薯條與熱濃湯。',
+    priceIsk: 3100,
+    priceUnit: '人/餐',
+    mapQuery: 'Stapinn, Arnarstapi',
+    booking: 'walkin',
+    bookingLabel: '✅ 免訂位',
+    bookingUrl: '',
+    hours: '11:00–20:00（3–11 月季節營業）',
+    tags: ['🐟 炸魚薯條', '🌊 海崖步道旁'],
+    warn: '吃完直接銜接 Arnarstapi 海崖步道最順'
+  },
+  {
+    id: 'd2_fjoruhusid',
+    dayKey: 'D2',
+    dayLabel: 'D2 (四)',
+    region: 'nw',
+    cat: 'budget',
+    mealSlot: 'lunch',
+    tier: 'alt',
+    name: 'Fjöruhúsið Café（Hellnar）',
+    desc: 'Hellnar 懸崖邊超夢幻海景小屋，招牌魚湯配自烘麵包與手工蛋糕。',
+    priceIsk: 2800,
+    priceUnit: '人/餐',
+    mapQuery: 'Fjoruhusid, Hellnar',
+    booking: 'walkin',
+    bookingLabel: '✅ 免訂位',
+    bookingUrl: '',
+    hours: '11:00–17:00（季節營業）',
+    tags: ['🍲 海景魚湯', '☕ 手工甜點'],
+    warn: '位於 Hellnar（距 Arnarstapi 車程 5 分），9 月中下旬出發前確認營業'
+  },
+  {
+    id: 'd3_ashus',
+    dayKey: 'D3',
+    dayLabel: 'D3 (五)',
+    region: 'nw',
+    cat: 'brunch',
+    mealSlot: 'brunch',
+    tier: 'primary',
+    name: 'Áshús Tea Room（Glaumbær）',
+    desc: 'Glaumbær 草皮屋博物館園區內復古茶館，每日熱湯與傳統大黃果醬薄餅。',
+    priceIsk: 3100,
+    priceUnit: '人/餐',
+    mapQuery: 'Ashus, Glaumbaer',
+    booking: 'walkin',
+    bookingLabel: '✅ 免訂位',
+    bookingUrl: '',
+    hours: '10:00–16:00（9/1–9/20 營業）',
+    tags: ['🥞 大黃果醬薄餅', '🍲 傳統熱湯'],
+    warn: '留意是否需購園區門票或遇團客，D3 趕路日須控管用餐時間'
+  },
+  {
+    id: 'd3_olis_varmahlid',
+    dayKey: 'D3',
+    dayLabel: 'D3 (五)',
+    region: 'nw',
+    cat: 'budget',
+    mealSlot: 'lunch',
+    tier: 'primary',
+    name: 'Olís Varmahlíð 公路熱食',
+    desc: '1 號公路最順路複合式加油站餐廳，熱食漢堡、三明治與咖啡（距 Lýtingsstaðir 牧場僅 12 分）。',
+    priceIsk: 2100,
+    priceUnit: '人/餐',
+    mapQuery: 'Olis Varmahlid',
+    booking: 'walkin',
+    bookingLabel: '✅ 免訂位',
+    bookingUrl: '',
+    hours: '09:00–22:30（內設 Grill 66 快餐）',
+    tags: ['🍔 公路快食', '⚡ 準時接 13:00 騎馬'],
+    warn: 'D3 08:30 出發、12:05 快速吃飽穩接 13:00 Lýtingsstaðir 騎馬（註：Hótel Varmahlíð 散客無午餐已移除）'
+  },
+  {
+    id: 'd3_brynja_icecream',
+    dayKey: 'D3',
+    dayLabel: 'D3 (五)',
+    region: 'nw',
+    cat: 'budget',
+    mealSlot: 'brunch',
+    tier: 'primary',
+    name: 'Brynja Ice Cream（亞庫來利冰淇淋）',
+    desc: 'Aðalstræti 3 全冰島最傳奇古早味奶香冰淇淋，16:15 騎馬後逛市區必吃外帶甜點。',
+    priceIsk: 1100,
+    priceUnit: '人/餐',
+    mapQuery: 'Brynja Ice Cream, Akureyri',
+    booking: 'walkin',
+    bookingLabel: '✅ 外帶免訂位',
+    bookingUrl: '',
+    hours: '週五 12:00–23:00',
+    tags: ['🍦 全冰島最傳奇', '🛍 外帶散步點心'],
+    warn: '趁 17:00 進 Bónus 採買前順路吃一支，免 D4 回頭進市區'
+  },
+  {
+    id: 'd3_pylsuvagninn',
+    dayKey: 'D3',
+    dayLabel: 'D3 (五)',
+    region: 'nw',
+    cat: 'budget',
+    mealSlot: 'brunch',
+    tier: 'alt',
+    name: 'Pylsuvagninn á Akureyri（熱狗攤）',
+    desc: 'Hafnarstræti 步行主街人氣外帶熱狗攤，招牌加紅高麗菜絲版超適合騎馬後墊胃。',
+    priceIsk: 1200,
+    priceUnit: '人/餐',
+    mapQuery: 'Pylsuvagninn, Akureyri',
+    booking: 'walkin',
+    bookingLabel: '✅ 外帶快食',
+    bookingUrl: '',
+    hours: '週五 10:00–21:45',
+    tags: ['🌭 在地特色熱狗', '🛍 步行主街外帶'],
+    warn: '就在愛心紅綠燈與大教堂旁，買完直接帶著走'
+  },
+  {
+    id: 'd3_bakariid_bruna',
+    dayKey: 'D3',
+    dayLabel: 'D3 (五)',
+    region: 'nw',
+    cat: 'brunch',
+    mealSlot: 'brunch',
+    tier: 'alt',
+    name: 'Bakaríið við Brúna / Kristjánsbakarí 麵包坊',
+    desc: '亞庫來利超人氣烘焙坊，16:30–16:50 趁打烊前外帶酸種麵包、肉桂捲當隔日 D4 早餐！',
+    priceIsk: 1500,
+    priceUnit: '人/餐',
+    mapQuery: 'Bakariid vid bruna, Akureyri',
+    booking: 'walkin',
+    bookingLabel: '⏰ 週五 17:00 打烊',
+    bookingUrl: 'https://bakariidvidbruna.is/',
+    hours: '週五 07:00–17:00',
+    tags: ['🥐 外帶隔日早餐', '⏰ 17:00 前購買'],
+    warn: 'Bakaríið við Brúna 就在往 Bónus 路上，務必於 17:00 打烊前買好'
+  },
+  {
+    id: 'd3_bonus_akureyri',
+    dayKey: 'D3',
+    dayLabel: 'D3 (五)',
+    region: 'nw',
+    cat: 'supermarket',
+    mealSlot: 'supermarket',
+    tier: 'primary',
+    name: 'Bónus Akureyri（粉紅豬超市）',
+    desc: '北部最大平價補給站，採買 D3 晚＋D4 早羊排、鮭魚與蔬菜。',
+    priceIsk: 3500,
+    priceUnit: '人/食材',
+    mapQuery: 'Bonus Akureyri',
+    booking: 'none',
+    bookingLabel: '🛒 必停補給',
+    bookingUrl: '',
+    hours: '週五 10:00–20:00',
+    tags: ['🛒 全冰島最省', '🥩 羊排鮭魚'],
+    warn: '採買完跨海堤免隧道費約 10 分鐘即抵東岸住宿'
+  },
+  {
+    id: 'd3_netto_akureyri',
+    dayKey: 'D3',
+    dayLabel: 'D3 (五)',
+    region: 'nw',
+    cat: 'supermarket',
+    mealSlot: 'supermarket',
+    tier: 'alt',
+    name: 'Nettó Glerártorg（亞庫來利）',
+    desc: 'Glerártorg 購物中心內大型超市，熟食與生鮮品項齊全（與 Bónus 同為 20:00 打烊）。',
+    priceIsk: 3700,
+    priceUnit: '人/食材',
+    mapQuery: 'Netto Glerartorg, Akureyri',
+    booking: 'none',
+    bookingLabel: '🛒 商場補給',
+    bookingUrl: '',
+    hours: '每日 09:00–20:00',
+    tags: ['🛒 生鮮熟食齊全', '🛍 附商場洗手間'],
+    warn: '官網確認營業至 20:00（非 21:00），騎馬結束請留意採買時間'
+  },
+  {
+    id: 'd4_naustid',
+    dayKey: 'D4',
+    dayLabel: 'D4 (六)',
+    region: 'nw',
+    cat: 'main',
+    mealSlot: 'lunch',
+    tier: 'primary',
+    name: 'Naustið Restaurant',
+    desc: '胡薩維克港邊超人氣黃色老屋，招牌漁夫海鮮濃湯與啤酒麵糊炸魚薯條。',
+    priceIsk: 4600,
+    priceUnit: '人/餐',
+    mapQuery: 'Naustid, Husavik',
+    booking: 'recommended',
+    bookingLabel: '📞 建議訂位',
+    bookingUrl: 'https://www.naustid.is/',
+    hours: '12:00–15:00 / 17:00–21:00（分段）',
+    tags: ['🍲 漁夫海鮮濃湯', '🐟 炸魚薯條'],
+    warn: '⚠️ 午晚分段營業、訂位逾時 15 分取消！12:00 開門接 13:15 賞鯨（須 12:35 報到）非常趕，務必準時或改吃 11:30 開門之免訂位港邊店'
+  },
+  {
+    id: 'd4_salka',
+    dayKey: 'D4',
+    dayLabel: 'D4 (六)',
+    region: 'nw',
+    cat: 'budget',
+    mealSlot: 'lunch',
+    tier: 'primary',
+    name: 'Salka Restaurant',
+    desc: '1883 年百年歷史建築，手工披薩、海鮮湯與鮮魚漢堡出餐快速。',
+    priceIsk: 3300,
+    priceUnit: '人/餐',
+    mapQuery: 'Salka Restaurant, Husavik',
+    booking: 'walkin',
+    bookingLabel: '✅ 免訂位',
+    bookingUrl: 'https://salkarestaurant.is/',
+    hours: '11:30–21:00',
+    tags: ['🍕 手工披薩', '⚡ 出餐快速'],
+    warn: 'Naustið 客滿或趕賞鯨報到時之最佳港邊備案（9 月下旬屬季末，行前確認仍營業）'
+  },
+  {
+    id: 'd4_gamli_baukur',
+    dayKey: 'D4',
+    dayLabel: 'D4 (六)',
+    region: 'nw',
+    cat: 'budget',
+    mealSlot: 'lunch',
+    tier: 'alt',
+    name: 'Gamli Baukur 港邊餐酒館',
+    desc: '港口第一排漂流木打造餐酒館，供應魚湯、炸魚與精釀啤酒。',
+    priceIsk: 3500,
+    priceUnit: '人/餐',
+    mapQuery: 'Gamli Baukur, Husavik',
+    booking: 'walkin',
+    bookingLabel: '✅ 免訂位',
+    bookingUrl: 'https://gamlibaukur.is/',
+    hours: '11:30–21:00',
+    tags: ['🌊 港邊漂流木屋', '🍔 鮮魚餐酒'],
+    warn: '就在賞鯨報到處旁，視野最佳且下船後喝熱湯也順（9 月中下旬行前確認當日廚房時段）'
+  },
+  {
+    id: 'd4_netto_husavik',
+    dayKey: 'D4',
+    dayLabel: 'D4 (六)',
+    region: 'nw',
+    cat: 'supermarket',
+    mealSlot: 'supermarket',
+    tier: 'primary',
+    name: 'Nettó Húsavík',
+    desc: '賞鯨下船 3 分鐘順路採買 D4 米湖晚＋D5 早食材，免在米湖高價小店採購。',
+    priceIsk: 3500,
+    priceUnit: '人/食材',
+    mapQuery: 'Netto Husavik',
+    booking: 'none',
+    bookingLabel: '🛒 必停補給',
+    bookingUrl: '',
+    hours: '週六 08:00–20:00',
+    tags: ['🛒 賞鯨旁 3 分', '💰 比米湖便宜'],
+    warn: '價格比米湖當地小店划算甚多，務必於此買齊'
+  },
+
+  // ---------- 東南部 se (D5–D7) ----------
+  {
+    id: 'd5_vogafjos',
+    dayKey: 'D5',
+    dayLabel: 'D5 (日)',
+    region: 'se',
+    cat: 'main',
+    mealSlot: 'lunch',
+    tier: 'primary',
+    name: 'Vogafjós Farm Resort',
+    desc: '透過玻璃窗看牛舍的農場名店，地熱黑麥麵包配煙燻北極紅點鮭與起司漢堡。',
+    priceIsk: 4300,
+    priceUnit: '人/餐',
+    mapQuery: 'Vogafjos Farm Resort',
+    booking: 'recommended',
+    bookingLabel: '📞 建議訂位',
+    bookingUrl: 'https://vogafjosfarmresort.is/',
+    hours: '12:00–21:00（11:30 起開放輕食）',
+    tags: ['🐟 煙燻鱒魚黑麥麵包', '🐄 牛舍景觀'],
+    warn: '建議 11:30–12:00 準時入座，吃完才趕得及黛提瀑布與峽谷'
+  },
+  {
+    id: 'd5_daddis_pizza',
+    dayKey: 'D5',
+    dayLabel: 'D5 (日)',
+    region: 'se',
+    cat: 'budget',
+    mealSlot: 'lunch',
+    tier: 'primary',
+    name: "Daddi's Pizza（米湖）",
+    desc: '米湖東岸超高 CP 值現烤薄皮披薩，4 人合點兩張最划算快速。',
+    priceIsk: 2800,
+    priceUnit: '人/餐',
+    mapQuery: 'Daddis Pizza, Myvatn',
+    booking: 'walkin',
+    bookingLabel: '✅ 免訂位',
+    bookingUrl: 'https://daddispizza.is/',
+    hours: '12:00–20:00（12:00 才開，季節微調）',
+    tags: ['🍕 窯烤披薩', '💰 4 人分食省時'],
+    warn: '快速止飢不耽誤下午黛提瀑布與 Stuðlagil 峽谷（註：高地 Fjallakaffi 多於 9/10–9/15 歇業，已移除）'
+  },
+  {
+    id: 'd5_kol_bistro',
+    dayKey: 'D5',
+    dayLabel: 'D5 (日)',
+    region: 'se',
+    cat: 'main',
+    mealSlot: 'dinner',
+    tier: 'primary',
+    name: '★ Kol Bar & Bistro（Hótel Hallormsstaður 2F）',
+    desc: '入住森林飯店 2 樓湖景單點餐酒館，供應義麵、燉飯、炭烤牛羊排與慢燉豬五花（免開森林夜路！）。',
+    priceIsk: 6200,
+    priceUnit: '人/餐',
+    mapQuery: 'Hotel Hallormsstadur',
+    booking: 'recommended',
+    bookingLabel: '📞 建議行前確認預約',
+    bookingUrl: 'https://foresthotel.is/',
+    hours: '18:00–22:00（Lauf Buffet 僅至 9 月中）',
+    tags: ['🥩 飯店 2F 單點', '🌲 18:35 天亮先入住'],
+    warn: '18:35 天亮直接入住放行李再下樓吃！出發前 1 個月電郵確認 9/19 開放單點並訂 19:00 座位'
+  },
+  {
+    id: 'd5_salt_cafe',
+    dayKey: 'D5',
+    dayLabel: 'D5 (日)',
+    region: 'se',
+    cat: 'main',
+    mealSlot: 'dinner',
+    tier: 'alt',
+    name: 'Salt Café & Bistro（埃鎮・備案）',
+    desc: '埃伊爾斯塔濟人氣餐酒館，高 CP 值海鮮義大利麵、手工披薩與羊排。',
+    priceIsk: 4800,
+    priceUnit: '人/餐',
+    mapQuery: 'Salt Cafe & Bistro, Egilsstadir',
+    booking: 'recommended',
+    bookingLabel: '📞 建議訂位',
+    bookingUrl: 'https://saltbistro.is/',
+    hours: '週日 11:30–21:00（週日照常）',
+    tags: ['🍝 海鮮義麵', '💰 省約 NT$360/人'],
+    warn: '若想省預算或飯店晚餐客滿，於埃鎮吃完再開 22 分森林路進飯店'
+  },
+  {
+    id: 'd5_gistihusid',
+    dayKey: 'D5',
+    dayLabel: 'D5 (日)',
+    region: 'se',
+    cat: 'main',
+    mealSlot: 'dinner',
+    tier: 'alt',
+    name: 'Gistihúsið Lake Hotel 餐廳',
+    desc: '冰島東部湖畔精緻北歐料理，主打在地馴鹿、羊排與當季食材。',
+    priceIsk: 6500,
+    priceUnit: '人/餐',
+    mapQuery: 'Gistihusid Lake Hotel, Egilsstadir',
+    booking: 'recommended',
+    bookingLabel: '📞 建議訂位',
+    bookingUrl: 'https://lakehotel.is/',
+    hours: '18:00–22:00（晚餐，週日照常）',
+    tags: ['🦌 精緻北歐料理', '🌊 湖景餐廳'],
+    warn: '預算較寬裕想慶祝東部之夜的升級首選'
+  },
+  {
+    id: 'd5_n1_egilsstadir_dinner',
+    dayKey: 'D5',
+    dayLabel: 'D5 (日)',
+    region: 'se',
+    cat: 'budget',
+    mealSlot: 'dinner',
+    tier: 'primary',
+    name: 'N1 Egilsstaðir 熱食（埃鎮）',
+    desc: '埃伊爾斯塔濟全年無休大型補給站，供應熱羊肉湯、漢堡與熟食簡餐。',
+    priceIsk: 2300,
+    priceUnit: '人/餐',
+    mapQuery: 'N1 Egilsstadir',
+    booking: 'walkin',
+    bookingLabel: '✅ 週日全年穩開',
+    bookingUrl: '',
+    hours: '每日 08:00–22:00',
+    tags: ['🍲 羊肉湯漢堡', '⚡ 週日最穩備案'],
+    warn: 'OBO Diner 營運未穩且週日多家休店，此為最穩妥的平實晚餐備案'
+  },
+  {
+    id: 'd5_obo_diner',
+    dayKey: 'D5',
+    dayLabel: 'D5 (日)',
+    region: 'se',
+    cat: 'budget',
+    mealSlot: 'dinner',
+    tier: 'alt',
+    name: 'OBO Diner（埃鎮・營運待確認）',
+    desc: '原 Skálinn 原址新開美式×亞洲融合簡餐，惟當地名錄顯示暫停營業／籌備中。',
+    priceIsk: 3600,
+    priceUnit: '人/餐',
+    mapQuery: 'Obo Diner, Egilsstadir',
+    booking: 'walkin',
+    bookingLabel: '⚠️ 行前確認營業',
+    bookingUrl: '',
+    hours: '時段未穩（行前查 FB 確認）',
+    tags: ['🍔 美亞融合簡餐', '⚠️ 勿當唯一備案'],
+    warn: '當地名錄顯示籌備／營運未穩，出發前務必查 FB 確認；優先以 Salt Café 或 N1 為準'
+  },
+  {
+    id: 'd6_kaffi_lara',
+    dayKey: 'D6',
+    dayLabel: 'D6 (一)',
+    region: 'se',
+    cat: 'main',
+    mealSlot: 'lunch',
+    tier: 'primary',
+    name: 'Kaffi Lára – El Grillo Bar',
+    desc: '塞濟斯菲厄澤彩虹街旁，直火炭烤牛羊排、鮮魚漢堡與在地精釀啤酒。',
+    priceIsk: 4200,
+    priceUnit: '人/餐',
+    mapQuery: 'Kaffi Lara El Grillo Bar, Seydisfjordur',
+    booking: 'walkin',
+    bookingLabel: '⚠️ 平季週一先確認',
+    bookingUrl: 'https://www.elgrillobar.com/',
+    hours: '11:30–21:00（9 月平季週一時段浮動）',
+    tags: ['🥩 直火炭烤牛羊', '🐟 鮮魚漢堡'],
+    warn: '⚠️ 9 月下旬東峽灣平季週一時段不固定，行前務必電聯或查 FB 確認'
+  },
+  {
+    id: 'd6_egilsstadir_quick',
+    dayKey: 'D6',
+    dayLabel: 'D6 (一)',
+    region: 'se',
+    cat: 'budget',
+    mealSlot: 'lunch',
+    tier: 'primary',
+    name: 'N1 Egilsstaðir 公路熟食',
+    desc: '10:30 離開森林翻山前於埃鎮順路外帶三明治、羊肉湯或烘焙麵包。',
+    priceIsk: 2200,
+    priceUnit: '人/餐',
+    mapQuery: 'N1 Egilsstadir',
+    booking: 'walkin',
+    bookingLabel: '✅ 免訂位',
+    bookingUrl: '',
+    hours: '每日 08:00–22:00',
+    tags: ['🥪 翻山前快食', '⚡ 不受 11:30 限制'],
+    warn: '若想快速拍完彩虹街就南下東峽灣，翻山前先買最省時'
+  },
+  {
+    id: 'd6_netto_hofn',
+    dayKey: 'D6',
+    dayLabel: 'D6 (一)',
+    region: 'se',
+    cat: 'supermarket',
+    mealSlot: 'supermarket',
+    tier: 'primary',
+    name: '★ Nettó Höfn（冰川行動糧補給）',
+    desc: '17:30 順路採買 D7 冰川上吃的三明治、堅果、巧克力與飲水。',
+    priceIsk: 1800,
+    priceUnit: '人/食材',
+    mapQuery: 'Netto Hofn',
+    booking: 'none',
+    bookingLabel: '🛒 必買行動糧',
+    bookingUrl: '',
+    hours: '每日 08:00–20:00',
+    tags: ['🥪 隔日冰川行動糧', '💧 必買飲水堅果'],
+    warn: '5–6h 進階冰川團不供餐，官網確認每日開至 20:00，17:30 順路買齊超充裕'
+  },
+  {
+    id: 'd6_pakkhus',
+    dayKey: 'D6',
+    dayLabel: 'D6 (一)',
+    region: 'se',
+    cat: 'main',
+    mealSlot: 'dinner',
+    tier: 'primary',
+    name: 'Pakkhús Restaurant',
+    desc: '赫本港邊必吃名店，招牌蒜香奶油小龍蝦尾與濃郁龍蝦濃湯。',
+    priceIsk: 8200,
+    priceUnit: '人/餐',
+    mapQuery: 'Pakkhus Restaurant, Hofn',
+    booking: 'no_booking',
+    bookingLabel: '🚫 不接受訂位需早到',
+    bookingUrl: 'https://pakkhus.is/',
+    hours: '12:00–21:00',
+    tags: ['🦞 蒜香小龍蝦尾', '🍲 龍蝦濃湯'],
+    warn: '現場候位不接受訂位，建議 17:55 買完行動糧直接到店卡位'
+  },
+  {
+    id: 'd6_kaffi_hornid',
+    dayKey: 'D6',
+    dayLabel: 'D6 (一)',
+    region: 'se',
+    cat: 'main',
+    mealSlot: 'dinner',
+    tier: 'alt',
+    name: 'Kaffi Hornið',
+    desc: '赫本老牌人氣龍蝦餐廳，供應奶油小龍蝦、羊排與海鮮披薩。',
+    priceIsk: 7600,
+    priceUnit: '人/餐',
+    mapQuery: 'Kaffi Hornid, Hofn',
+    booking: 'recommended',
+    bookingLabel: '📅 可提前訂位',
+    bookingUrl: 'https://kaffihornid.is/',
+    hours: '11:30–22:00',
+    tags: ['🦞 小龍蝦料理', '📅 可先訂位免排'],
+    warn: '若不想賭 Pakkhús 排隊或預計較晚抵赫本，選這家先訂位最安心'
+  },
+  {
+    id: 'd6_hafnarbudin',
+    dayKey: 'D6',
+    dayLabel: 'D6 (一)',
+    region: 'se',
+    cat: 'budget',
+    mealSlot: 'dinner',
+    tier: 'primary',
+    name: 'Hafnarbúðin 赫本龍蝦堡',
+    desc: '港邊平價龍蝦潛艇堡與漢堡，不用花大錢也能嚐到赫本小龍蝦。',
+    priceIsk: 3100,
+    priceUnit: '人/餐',
+    mapQuery: 'Hafnarbudin, Hofn',
+    booking: 'walkin',
+    bookingLabel: '✅ 免訂位',
+    bookingUrl: '',
+    hours: '11:30–21:00',
+    tags: ['🦞 平價龍蝦堡', '⚡ 免排隊高 CP'],
+    warn: '不想排餐廳或想省下晚餐預算的高 CP 備案'
+  },
+  {
+    id: 'd7_heimahumar',
+    dayKey: 'D7',
+    dayLabel: 'D7 (二)',
+    region: 'se',
+    cat: 'main',
+    mealSlot: 'lunch',
+    tier: 'primary',
+    name: 'Heimahumar 龍蝦捲餐車',
+    desc: '15:45 冰川健行結束抵傑古沙龍湖畔，現煎小龍蝦潛艇堡與熱濃湯。',
+    priceIsk: 3800,
+    priceUnit: '人/餐',
+    mapQuery: 'Heimahumar, Jokulsarlon',
+    booking: 'walkin',
+    bookingLabel: '✅ 現場排隊',
+    bookingUrl: '',
+    hours: '6–9 月季節營業（約 11:30–17:00）',
+    tags: ['🦞 現煎龍蝦捲', '🧊 冰河湖畔'],
+    warn: '⚠️ 季節性流動餐車，收攤時間視天候與漁獲變動，建議 16:30 前點餐並保留 Jökulsárlón Café 備案'
+  },
+  {
+    id: 'd7_jokulsarlon_cafe',
+    dayKey: 'D7',
+    dayLabel: 'D7 (二)',
+    region: 'se',
+    cat: 'budget',
+    mealSlot: 'lunch',
+    tier: 'primary',
+    name: 'Jökulsárlón Café 熱湯輕食',
+    desc: '冰河湖遊客中心室內暖氣座位，供應熱湯、三明治與熱飲。',
+    priceIsk: 2200,
+    priceUnit: '人/餐',
+    mapQuery: 'Jokulsarlon Cafe',
+    booking: 'walkin',
+    bookingLabel: '✅ 免訂位',
+    bookingUrl: '',
+    hours: '09:00–19:00',
+    tags: ['🍲 室內暖胃熱湯', '🥪 登船前補給'],
+    warn: '若餐車售罄或風雨太大，直接進室內喝熱湯接 17:10 快艇'
+  },
+  {
+    id: 'd7_hotel_skaftafell',
+    dayKey: 'D7',
+    dayLabel: 'D7 (二)',
+    region: 'se',
+    cat: 'main',
+    mealSlot: 'dinner',
+    tier: 'primary',
+    name: 'Hotel Skaftafell 館內餐廳',
+    desc: '搭完 17:10 快艇約 19:50–20:00 抵飯店直接享用熱騰騰單點北歐主餐，高體力日後免再奔波。',
+    priceIsk: 5500,
+    priceUnit: '人/餐',
+    mapQuery: 'Hotel Skaftafell, Freysnes',
+    booking: 'recommended',
+    bookingLabel: '📞 建議訂 20:00',
+    bookingUrl: 'https://www.hotelskaftafell.is/',
+    hours: '18:30–21:00',
+    tags: ['🐑 飯店熱食晚餐', '🏨 入住即吃'],
+    warn: '偏遠區域強烈建議出發前 1 個月電郵/電話預約 20:00 座位（17:10 快艇約 19:50 抵）'
+  },
+  {
+    id: 'd7_freysnes_gas',
+    dayKey: 'D7',
+    dayLabel: 'D7 (二)',
+    region: 'se',
+    cat: 'budget',
+    mealSlot: 'dinner',
+    tier: 'primary',
+    name: 'Freysnes 加油站餐廳',
+    desc: 'Hotel Skaftafell 正對面平實餐廳，主打大份量漢堡與傳統羊肉湯。',
+    priceIsk: 2600,
+    priceUnit: '人/餐',
+    mapQuery: 'Freysnes, Iceland',
+    booking: 'walkin',
+    bookingLabel: '✅ 免訂位',
+    bookingUrl: '',
+    hours: '09:00–20:00',
+    tags: ['🍔 漢堡羊肉湯', '⚡ 飯店正對面'],
+    warn: '⚠️ 20:00 準時打烊！若維持 17:10 傑古沙龍快艇（約 19:50 抵）極可能來不及，僅適用提早抵達或小冰河湖 16:30 場'
+  },
+
+  // ---------- 南岸黃金圈 sg (D8–D10) ----------
+  {
+    id: 'd8_soup_company',
+    dayKey: 'D8',
+    dayLabel: 'D8 (三)',
+    region: 'sg',
+    cat: 'main',
+    mealSlot: 'lunch',
+    tier: 'primary',
+    name: 'The Soup Company（維克）',
+    desc: '招牌熔岩麵包碗羊肉湯與紅咖哩濃湯，可免費續湯一次超暖胃。',
+    priceIsk: 3600,
+    priceUnit: '人/餐',
+    mapQuery: 'The Soup Company, Vik',
+    booking: 'walkin',
+    bookingLabel: '✅ 免訂位',
+    bookingUrl: 'https://www.thesoupcompanyiceland.com/',
+    hours: '12:00–21:00（平季可能微調）',
+    tags: ['🍲 麵包碗濃湯', '♾ 免費續湯一次'],
+    warn: '與 Lava Show 同棟，黑沙灘吹風後或雨天最暖胃首選'
+  },
+  {
+    id: 'd8_halldorskaffi',
+    dayKey: 'D8',
+    dayLabel: 'D8 (三)',
+    region: 'sg',
+    cat: 'main',
+    mealSlot: 'lunch',
+    tier: 'alt',
+    name: 'Halldórskaffi（維克）',
+    desc: '維克老牌溫馨木屋餐廳，主打當日鮮魚、披薩與漢堡。',
+    priceIsk: 4200,
+    priceUnit: '人/餐',
+    mapQuery: 'Halldorskaffi, Vik',
+    booking: 'walkin',
+    bookingLabel: '✅ 免訂位',
+    bookingUrl: 'https://halldorskaffi.com/',
+    hours: '12:00–21:00',
+    tags: ['🐟 當日鮮魚', '🍕 老牌披薩'],
+    warn: '不想只喝湯、想吃正式熱菜主餐時的維克好選擇'
+  },
+  {
+    id: 'd8_black_crust',
+    dayKey: 'D8',
+    dayLabel: 'D8 (三)',
+    region: 'sg',
+    cat: 'budget',
+    mealSlot: 'lunch',
+    tier: 'primary',
+    name: 'Black Crust Pizzeria',
+    desc: '呼應黑沙灘的活性碳黑皮窯烤披薩，小龍蝦起司口味超受歡迎。',
+    priceIsk: 2900,
+    priceUnit: '人/餐',
+    mapQuery: 'Black Crust Pizzeria, Vik',
+    booking: 'walkin',
+    bookingLabel: '✅ 免訂位',
+    bookingUrl: 'https://www.blackcrustpizzeria.com/',
+    hours: '12:00–21:00',
+    tags: ['🍕 活性碳黑披薩', '💰 4 人分食超值'],
+    warn: '午餐時段人氣高，點 2–3 個披薩分食最划算快速'
+  },
+  {
+    id: 'd8_skool_beans',
+    dayKey: 'D8',
+    dayLabel: 'D8 (三)',
+    region: 'sg',
+    cat: 'budget',
+    mealSlot: 'lunch',
+    tier: 'alt',
+    name: 'Skool Beans 校車咖啡廳',
+    desc: '改裝黃色校車內的特色咖啡館，主打現烤貝果、熱茶與特調熱可可。',
+    priceIsk: 2200,
+    priceUnit: '人/餐',
+    mapQuery: 'Skool Beans, Vik',
+    booking: 'walkin',
+    bookingLabel: '✅ 免訂位',
+    bookingUrl: '',
+    hours: '週三 09:00–15:00（週末至 17:00，週一二休）',
+    tags: ['🥯 手工貝果', '🚌 黃色校車打卡'],
+    warn: '適合輕食或飯後外帶咖啡打卡，內用座位較精巧'
+  },
+  {
+    id: 'd8_kronan_vik',
+    dayKey: 'D8',
+    dayLabel: 'D8 (三)',
+    region: 'sg',
+    cat: 'supermarket',
+    mealSlot: 'supermarket',
+    tier: 'primary',
+    name: 'Krónan Vík',
+    desc: '維克平價大型超市，午餐後順路一次買齊 D8–D9 連住 2 晚自煮食材。',
+    priceIsk: 3500,
+    priceUnit: '人/食材',
+    mapQuery: 'Kronan Vik',
+    booking: 'none',
+    bookingLabel: '🛒 必停補給',
+    bookingUrl: '',
+    hours: '每日 09:00–21:00',
+    tags: ['🛒 連住 2 晚採買', '🕘 營業至 21:00'],
+    warn: '品項比 Hvolsvöllur 門市更齊全，建議於此一次買齊'
+  },
+  {
+    id: 'd9_midgard',
+    dayKey: 'D9',
+    dayLabel: 'D9 (四)',
+    region: 'sg',
+    cat: 'main',
+    mealSlot: 'dinner',
+    tier: 'primary',
+    name: 'Midgard Base Camp Restaurant',
+    desc: '高地團集合／下車基地內質感餐廳，亦提供高地健行外帶餐盒預訂。',
+    priceIsk: 5000,
+    priceUnit: '人/餐',
+    mapQuery: 'Midgard Base Camp, Hvolsvollur',
+    booking: 'recommended',
+    bookingLabel: '📞 餐盒須預訂',
+    bookingUrl: 'https://midgardbasecamp.is/restaurant/',
+    hours: '晚餐 16:00–21:00（HH 16:00–18:30）',
+    tags: ['🍱 高地外帶餐盒', '🍻 下車即享晚餐'],
+    warn: '高地一日遊後若太累不想回木屋開火，直接原地聚餐最省力'
+  },
+  {
+    id: 'd9_eldsto',
+    dayKey: 'D9',
+    dayLabel: 'D9 (四)',
+    region: 'sg',
+    cat: 'budget',
+    mealSlot: 'dinner',
+    tier: 'primary',
+    name: 'Eldstó Art Café',
+    desc: '火山陶藝家經營的溫馨小館，以手工陶器盛裝羊肉湯與家常簡餐。',
+    priceIsk: 2800,
+    priceUnit: '人/餐',
+    mapQuery: 'Eldsto Art Cafe, Hvolsvollur',
+    booking: 'walkin',
+    bookingLabel: '✅ 免訂位',
+    bookingUrl: '',
+    hours: '11:30–21:00（3/1–10/31 營業）',
+    tags: ['🍲 陶藝館羊肉湯', '💰 平實家常'],
+    warn: 'Hvolsvöllur 鎮上平實外食備案（本晚預設亦可於連住木屋簡易自煮）'
+  },
+  {
+    id: 'd9_kronan_hvolsvollur',
+    dayKey: 'D9',
+    dayLabel: 'D9 (四)',
+    region: 'sg',
+    cat: 'supermarket',
+    mealSlot: 'supermarket',
+    tier: 'primary',
+    name: 'Krónan Hvolsvöllur',
+    desc: '高地團 17:45 返回後補貨零食飲水；若 D10 改選東側住宿則須於此買齊 D10 食材。',
+    priceIsk: 3500,
+    priceUnit: '人/食材',
+    mapQuery: 'Kronan Hvolsvollur',
+    booking: 'none',
+    bookingLabel: '🛒 備用/東側必買',
+    bookingUrl: '',
+    hours: '每日 09:00–19:00',
+    tags: ['🛒 D10 東側必停', '🕖 19:00 打烊'],
+    warn: 'D10 住西側首選免在此買生鮮（留待 D10 傍晚 Bónus Mosfellsbær）；住東側才需在此買齊'
+  },
+  {
+    id: 'd10_fridheimar',
+    dayKey: 'D10',
+    dayLabel: 'D10 (五)',
+    region: 'sg',
+    cat: 'main',
+    mealSlot: 'lunch',
+    tier: 'primary',
+    name: 'Friðheimar 番茄溫室餐廳',
+    desc: '地熱玻璃溫室內用餐，招牌無限續碗現採番茄湯配自烘麵包與手工義大利餃。',
+    priceIsk: 4600,
+    priceUnit: '人/餐',
+    mapQuery: 'Fridheimar',
+    booking: 'required',
+    bookingLabel: '🔥 必提前 2–3 月預約',
+    bookingUrl: 'https://www.fridheimar.is/en',
+    hours: '每日 11:30–16:00（僅供午餐）',
+    tags: ['🍅 無限續碗番茄湯', '🌿 溫室景觀', '🌱 蔬食友善'],
+    warn: '全趟最搶手餐廳！經 Dineout 線上訂位，務必提早 2–3 個月鎖定 12:15 場（旁另有免訂位酒館 Vínstofa 12:00–22:00）'
+  },
+  {
+    id: 'd10_efstidalur',
+    dayKey: 'D10',
+    dayLabel: 'D10 (五)',
+    region: 'sg',
+    cat: 'budget',
+    mealSlot: 'lunch',
+    tier: 'primary',
+    name: 'Efstidalur II 牧場餐廳',
+    desc: '家族經營農場餐廳，自養牛肉漢堡、起司拼盤與必吃現做牧場冰淇淋。',
+    priceIsk: 3400,
+    priceUnit: '人/餐',
+    mapQuery: 'Efstidalur II',
+    booking: 'walkin',
+    bookingLabel: '✅ 免訂位',
+    bookingUrl: 'https://efstidalur.is/',
+    hours: '10:00–20:00',
+    tags: ['🍔 牧場牛肉漢堡', '🍦 手工冰淇淋'],
+    warn: '若番茄溫室訂不到，改走零折返備案路線（省 21 km）吃這家超順路'
+  },
+  {
+    id: 'd10_mika',
+    dayKey: 'D10',
+    dayLabel: 'D10 (五)',
+    region: 'sg',
+    cat: 'budget',
+    mealSlot: 'lunch',
+    tier: 'alt',
+    name: 'Restaurant Mika（Reykholt）',
+    desc: 'Reykholt 鎮上人氣餐館，招牌冰島小龍蝦披薩與手工松露巧克力。',
+    priceIsk: 4200,
+    priceUnit: '人/餐',
+    mapQuery: 'Restaurant Mika, Reykholt',
+    booking: 'recommended',
+    bookingLabel: '📞 建議訂位',
+    bookingUrl: 'https://www.mika.is/',
+    hours: '12:00–16:00 / 17:00–21:00（午休 1h）',
+    tags: ['🦞 小龍蝦披薩', '🍫 手工巧克力'],
+    warn: '就在 Friðheimar 同小鎮（車程 2 分），可作為番茄溫室滿位時的就近備案'
+  },
+  {
+    id: 'd10_bonus_mosfellsbaer',
+    dayKey: 'D10',
+    dayLabel: 'D10 (五)',
+    region: 'sg',
+    cat: 'supermarket',
+    mealSlot: 'supermarket',
+    tier: 'primary',
+    name: 'Bónus Mosfellsbær（西側順路）',
+    desc: '辛格韋德利沿 36 號往西入住 Mosfellsdalur 順路平價大超市，買齊最後一晚自煮食材。',
+    priceIsk: 3500,
+    priceUnit: '人/食材',
+    mapQuery: 'Bonus Mosfellsbaer',
+    booking: 'none',
+    bookingLabel: '🛒 西側必停',
+    bookingUrl: '',
+    hours: '每日 09:00–21:00',
+    tags: ['🛒 最後自煮採買', '💰 比 Flúðir 划算'],
+    warn: 'D10 住西側房源順路最省（若改住東側房源請改於 D9 Krónan 採買）'
+  },
+
+  // ---------- 雷市與機場 rk (D11–D12) ----------
+  {
+    id: 'd11_svarta_kaffid',
+    dayKey: 'D11',
+    dayLabel: 'D11 (六)',
+    region: 'rk',
+    cat: 'main',
+    mealSlot: 'lunch',
+    tier: 'primary',
+    name: 'Svarta Kaffið',
+    desc: '雷克雅維克超人氣招牌麵包碗濃湯，每日供應一款肉類（多為羊肉）與一款蔬食湯。',
+    priceIsk: 3000,
+    priceUnit: '人/餐',
+    mapQuery: 'Svarta Kaffid, Reykjavik',
+    booking: 'walkin',
+    bookingLabel: '✅ 免訂位',
+    bookingUrl: '',
+    hours: '11:30–23:00',
+    tags: ['🍲 麵包碗濃湯', '🌱 羊肉/蔬食可選'],
+    warn: '浮潛後 13:40 進城剛好避開正午尖峰排隊人潮，第一站暖胃首選'
+  },
+  {
+    id: 'd11_baejarins_beztu',
+    dayKey: 'D11',
+    dayLabel: 'D11 (六)',
+    region: 'rk',
+    cat: 'budget',
+    mealSlot: 'lunch',
+    tier: 'primary',
+    name: 'Bæjarins Beztu Pylsur 羊肉熱狗',
+    desc: '全冰島最著名的港邊羊肉熱狗攤，點「eina með öllu（全加）」配炸洋蔥與特調醬。',
+    priceIsk: 1400,
+    priceUnit: '人/餐',
+    mapQuery: 'Baejarins Beztu Pylsur, Reykjavik',
+    booking: 'walkin',
+    bookingLabel: '✅ 排隊快食',
+    bookingUrl: '',
+    hours: '週六 09:00–隔日 06:00',
+    tags: ['🌭 冰島國民熱狗', '⚡ 最高 CP 快食'],
+    warn: '就在 Kolaportið 跳蚤市場旁，逛街墊胃必吃'
+  },
+  {
+    id: 'd11_101_street_food',
+    dayKey: 'D11',
+    dayLabel: 'D11 (六)',
+    region: 'rk',
+    cat: 'budget',
+    mealSlot: 'lunch',
+    tier: 'alt',
+    name: '101 Reykjavik Street Food',
+    desc: '市中心高分快食小店，海鮮湯與傳統羊肉湯均可免費無限續碗。',
+    priceIsk: 2400,
+    priceUnit: '人/餐',
+    mapQuery: '101 Reykjavik Street Food',
+    booking: 'walkin',
+    bookingLabel: '✅ 免訂位',
+    bookingUrl: '',
+    hours: '11:00–22:00',
+    tags: ['🍲 免費續碗濃湯', '🐟 炸魚薯條'],
+    warn: '快速又有座位，CP 值極高的雷市午餐備案'
+  },
+  {
+    id: 'd11_messinn',
+    dayKey: 'D11',
+    dayLabel: 'D11 (六)',
+    region: 'rk',
+    cat: 'main',
+    mealSlot: 'dinner',
+    tier: 'primary',
+    name: 'Messinn（雷克雅維克）',
+    desc: '雷市最強海鮮鐵鍋名店，招牌蜂蜜奶油香煎北極紅點鮭（Arctic Char）配馬鈴薯。',
+    priceIsk: 6800,
+    priceUnit: '人/餐',
+    mapQuery: 'Messinn, Reykjavik',
+    booking: 'required',
+    bookingLabel: '🔥 週六必提前預約',
+    bookingUrl: 'https://www.messinn.com/',
+    hours: '11:30–22:00',
+    tags: ['🐟 鐵鍋北極紅點鮭', '🔥 雷市必吃名店'],
+    warn: '週六晚間極易客滿，建議出發前 2–4 週上官網訂位'
+  },
+  {
+    id: 'd11_old_iceland',
+    dayKey: 'D11',
+    dayLabel: 'D11 (六)',
+    region: 'rk',
+    cat: 'main',
+    mealSlot: 'dinner',
+    tier: 'alt',
+    name: 'Old Iceland Restaurant',
+    desc: '家族經營高口碑經典冰島料理，主打厚切慢烤冰島羊排與在地野生香草調味。',
+    priceIsk: 7600,
+    priceUnit: '人/餐',
+    mapQuery: 'Old Iceland Restaurant, Reykjavik',
+    booking: 'required',
+    bookingLabel: '🔥 週六必提前預約',
+    bookingUrl: 'https://oldiceland.is/',
+    hours: '週六 11:30–15:00 / 17:00–22:00',
+    tags: ['🐑 經典冰島羊排', '🍷 質感慶功晚餐'],
+    warn: '偏愛羊排勝過海鮮者首選，經 Dineout 訂位限時 90 分、⚠️ 遲到僅保留 10 分鐘，務必提前 2–4 週預約'
+  },
+  {
+    id: 'd11_hlemmur_matholl',
+    dayKey: 'D11',
+    dayLabel: 'D11 (六)',
+    region: 'rk',
+    cat: 'budget',
+    mealSlot: 'dinner',
+    tier: 'primary',
+    name: 'Hlemmur Mathöll 美食廣場',
+    desc: '舊公車總站改建的質感室內美食市集，義麵、越式河粉、塔可與甜點各取所需。',
+    priceIsk: 3400,
+    priceUnit: '人/餐',
+    mapQuery: 'Hlemmur Matholl, Reykjavik',
+    booking: 'walkin',
+    bookingLabel: '✅ 免訂位',
+    bookingUrl: 'https://www.hlemmurmatholl.is/',
+    hours: '11:00–22:00',
+    tags: ['🍽 多攤自由點餐', '⚡ 適合口味分歧'],
+    warn: '四人想各自吃不同料理或不想綁死訂位時間時最佳選擇'
+  },
+  {
+    id: 'd11_bulla',
+    dayKey: 'D11',
+    dayLabel: 'D11 (六)',
+    region: 'rk',
+    cat: 'budget',
+    mealSlot: 'dinner',
+    tier: 'alt',
+    name: 'Hamborgarabúlla Tómasar',
+    desc: '冰島傳奇老牌多汁牛肉漢堡店，港邊復古氛圍搭配脆薯奶昔。',
+    priceIsk: 2900,
+    priceUnit: '人/餐',
+    mapQuery: 'Hamborgarabulla Tomasar, Reykjavik',
+    booking: 'walkin',
+    bookingLabel: '✅ 免訂位',
+    bookingUrl: '',
+    hours: '11:00–21:00',
+    tags: ['🍔 老牌多汁漢堡', '⚡ 平價免訂位'],
+    warn: '快速輕鬆解決週六晚餐的經典平實選擇'
+  },
+  {
+    id: 'd12_cafe_loki',
+    dayKey: 'D12',
+    dayLabel: 'D12 (日)',
+    region: 'rk',
+    cat: 'brunch',
+    mealSlot: 'brunch',
+    tier: 'primary',
+    name: 'Café Loki（大教堂對面）',
+    desc: '哈爾格林姆大教堂正對面，傳統冰島拼盤、煙燻鱒魚黑麥麵包與招牌黑麥冰淇淋。',
+    priceIsk: 4100,
+    priceUnit: '人/餐',
+    mapQuery: 'Cafe Loki, Reykjavik',
+    booking: 'walkin',
+    bookingLabel: '✅ 現場候位',
+    bookingUrl: 'https://loki.is/',
+    hours: '08:00–22:00',
+    tags: ['🍽 傳統冰島拼盤', '🍦 黑麥麵包冰淇淋'],
+    warn: '週日早午餐人氣首選，二樓窗邊可直望大教堂'
+  },
+  {
+    id: 'd12_sandholt',
+    dayKey: 'D12',
+    dayLabel: 'D12 (日)',
+    region: 'rk',
+    cat: 'brunch',
+    mealSlot: 'brunch',
+    tier: 'primary',
+    name: 'Sandholt Bakery',
+    desc: '百年傳承手工酸種麵包坊，班尼迪克蛋、法式吐司與精品咖啡品質極高。',
+    priceIsk: 3600,
+    priceUnit: '人/餐',
+    mapQuery: 'Sandholt, Reykjavik',
+    booking: 'walkin',
+    bookingLabel: '✅ 現場候位',
+    bookingUrl: 'https://sandholt.is/',
+    hours: '週日 07:30–18:00（熱食廚房至 15:00）',
+    tags: ['🥐 百年手工烘焙', '☕ 質感早午餐'],
+    warn: '週日 11:00–13:00 較熱門，外帶麵包巧克力當伴手禮也超推'
+  },
+  {
+    id: 'd12_grai_kotturinn',
+    dayKey: 'D12',
+    dayLabel: 'D12 (日)',
+    region: 'rk',
+    cat: 'brunch',
+    mealSlot: 'brunch',
+    tier: 'alt',
+    name: 'Grái Kötturinn（灰貓早午餐）',
+    desc: '溫馨復古書牆美式早午餐，招牌「The Truck」煎餅培根蛋大份量飽足。',
+    priceIsk: 3200,
+    priceUnit: '人/餐',
+    mapQuery: 'Grai Kotturinn, Reykjavik',
+    booking: 'walkin',
+    bookingLabel: '✅ 現場排隊',
+    bookingUrl: '',
+    hours: '週日 08:00–14:30（廚房 14:00 截止）',
+    tags: ['🥞 復古美式早午餐', '⚡ 超飽足'],
+    warn: '廚房 14:00 截止（若改選 D12 岩漿庫將來不及）；店內座位偏少，週日熱門時段約排 15–20 分'
+  },
+  {
+    id: 'd12_braud_co',
+    dayKey: 'D12',
+    dayLabel: 'D12 (日)',
+    region: 'rk',
+    cat: 'budget',
+    mealSlot: 'brunch',
+    tier: 'alt',
+    name: 'Brauð & Co 肉桂捲',
+    desc: '彩繪外牆名店，剛出爐熱騰騰的焦糖肉桂捲與可頌香氣四溢。',
+    priceIsk: 1600,
+    priceUnit: '人/餐',
+    mapQuery: 'Braud & Co, Reykjavik',
+    booking: 'walkin',
+    bookingLabel: '✅ 外帶快買',
+    bookingUrl: '',
+    hours: '06:30–17:00',
+    tags: ['🥐 現烤肉桂捲', '⚡ 外帶最快速'],
+    warn: '若改選 D12 火山岩漿庫行程壓縮午餐時間，外帶肉桂捲最省時'
+  },
+  {
+    id: 'd12_costco',
+    dayKey: 'D12',
+    dayLabel: 'D12 (日)',
+    region: 'rk',
+    cat: 'supermarket',
+    mealSlot: 'supermarket',
+    tier: 'primary',
+    name: 'Costco Iceland（Garðabær）',
+    desc: '14:00 持台灣好市多卡入場，加油站加滿油＋掃貨巧克力魚油伴手禮。',
+    priceIsk: 1200,
+    priceUnit: '人/熟食點心',
+    mapQuery: 'Costco Iceland',
+    booking: 'none',
+    bookingLabel: '⛽ 加油＋伴手禮',
+    bookingUrl: '',
+    hours: '週日 10:00–18:00',
+    tags: ['⛽ 便宜加油站', '🎁 伴手禮採買'],
+    warn: '距 KEF 約 42 km，加滿油還車前確認油表滿格與收據規定'
+  },
+  {
+    id: 'd12_aura_restaurant',
+    dayKey: 'D12',
+    dayLabel: 'D12 (日)',
+    region: 'rk',
+    cat: 'main',
+    mealSlot: 'dinner',
+    tier: 'primary',
+    name: 'Aura Restaurant（Aurora Hotel）',
+    desc: '16:30 還車後步行 3 分入座，冰島收尾慶功晚餐，16:00–18:30 另享 Happy Hour。',
+    priceIsk: 6200,
+    priceUnit: '人/餐',
+    mapQuery: 'Aurora Hotel at Reykjavik-Keflavik Airport Terminal',
+    booking: 'recommended',
+    bookingLabel: '📞 建議訂位',
+    bookingUrl: 'https://www.aurorahotel.is/',
+    hours: '晚餐 17:30–22:30（Bar HH 16:00–18:30）',
+    tags: ['🏨 還車接駁步行即達', '🥂 冰島收尾聚餐'],
+    warn: '還車後無交通工具，在飯店內從容用餐最省力'
+  },
+  {
+    id: 'd12_costco_deli',
+    dayKey: 'D12',
+    dayLabel: 'D12 (日)',
+    region: 'rk',
+    cat: 'budget',
+    mealSlot: 'dinner',
+    tier: 'primary',
+    name: 'Costco 熟食外帶（熱狗／披薩）',
+    desc: '14:00 加油採買時順手外帶超平價大披薩、熱狗或烤雞，還車入住後輕鬆吃。',
+    priceIsk: 1200,
+    priceUnit: '人/餐',
+    mapQuery: 'Costco Iceland',
+    booking: 'walkin',
+    bookingLabel: '✅ 順路外帶',
+    bookingUrl: '',
+    hours: '週日 10:00–18:00',
+    tags: ['🍕 超省收尾晚餐', '⚡ 持台灣會員卡'],
+    warn: '不想花高額機場飯店晚餐費時的超高 CP 備案'
+  }
+];
+
+const REMOVED_SHOPS_LOG = [
+  {
+    name: 'Hótel Varmahlíð（午餐）',
+    day: 'D3 (五)',
+    reason: '官網確認散客白天無常態午餐菜單（僅接 10 人以上前日預訂團客），已移除以免撲空'
+  },
+  {
+    name: 'Fjallakaffi（Möðrudalur 高地）',
+    day: 'D5 (日)',
+    reason: '夏季主營運期多於 9/10–9/15 結束，D5（9/19）極高機率已歇業，已移除'
+  },
+  {
+    name: 'Viking Cottages & Apartments（亞庫來利）',
+    day: 'D3 (五)',
+    reason: '經主揪與官網確認標準政策最少須訂 2 晚，不適用 D3 單晚行程，已改由已預訂之 Apt. B 取代'
+  },
+  {
+    name: 'Askur Pizzeria（埃鎮）',
+    day: 'D5 (日)',
+    reason: '週日公休，已改以週日照常營業之 Salt Café & Bistro／Gistihúsið 替代'
+  },
+  {
+    name: 'Glóð Restaurant（埃鎮）',
+    day: 'D5 (日)',
+    reason: '週日公休，已改以 OBO Diner 作為埃鎮平實晚餐備案'
+  },
+  {
+    name: 'Skaftfell Bistro（塞濟斯菲厄澤）',
+    day: 'D6 (一)',
+    reason: '週一公休，已改以週一照常營業之 Kaffi Lára – El Grillo Bar 替代'
+  },
+  {
+    name: 'Skálinn Diner（舊名）',
+    day: 'D5 (日)',
+    reason: '已由新團隊更名為 OBO Diner 重新開業（9 月行前請確認季節營業時間）'
+  },
+  {
+    name: 'Kjörbúðin（舊名）',
+    day: '全線鄉間',
+    reason: '多處據點已更名為 Krambúðin；本行程優先以平價大超市 Bónus／Nettó／Krónan 取代'
+  },
+  {
+    name: 'ODDSSON Hotel（D11 舊候選）',
+    day: 'D11 (六)',
+    reason: '僅 16 個車位易客滿，已由免費停車＋免費自助洗衣房之 Hotel Múli 取代'
+  }
+];
+
